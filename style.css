@@ -107,3 +107,8 @@ nav button.on{transform:translateY(-2px)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 
 body.locked nav{display:none}body.locked{padding-bottom:20px}
+
+nav{height:calc(72px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.actionbar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:10px;justify-content:center;padding:14px 16px 10px;background:linear-gradient(rgba(7,11,31,0),#070b1f 40%)}
+.actionbar .btn{flex:0 1 auto}

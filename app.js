@@ -134,7 +134,9 @@ function edit(id) {
   <label>Versículo base (referência)</label><input id="br" value="${esc(m.baseRef)}"><label>Versículo base (texto)</label><textarea id="bt" style="min-height:70px;font-family:inherit">${esc(m.baseText)}</textarea>
   <label>Esboço · "## Tópico", "- item", "Ideia central:", "Aplicação:", "Ilustração:", "Citação:", "Transição:", "v: Ref | texto", "slide: subtítulo"</label>
   <textarea id="ou">${esc(outlineText(m.topics))}</textarea>
-  <div class="row" style="margin-top:12px"><button class="btn" id="ok">Salvar</button><button class="btn ghost" id="pr">Salvar e pregar</button></div>`;
+  <div style="height:110px"></div>
+  <div class="actionbar"><button class="btn ghost" id="cn">Cancelar</button><button class="btn ghost" id="pr">Salvar e pregar</button><button class="btn" id="ok">Salvar</button></div>`;
+  $('#cn').onclick = () => go('msgs');
   const commit = () => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
   $('#ok').onclick = () => { commit(); go('msgs'); };
   $('#pr').onclick = () => { commit(); preach(m.id); };
