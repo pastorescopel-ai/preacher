@@ -17,6 +17,9 @@ const Cloud = (() => {
     },
     signIn: (email, password, captchaToken) => sb.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : undefined }),
     signUp: (email, password, data, captchaToken) => sb.auth.signUp({ email, password, options: { data, ...(captchaToken ? { captchaToken } : {}) } }),
+    async saveProfile(d) { must(await sb.from('profiles').upsert({ user_id: user.id, ...d })); },
+    async changeEmail(email) { must(await sb.auth.updateUser({ email })); },
+    async changePassword(password) { must(await sb.auth.updateUser({ password })); },
     async profile() { const r = await sb.from('profiles').select('*').maybeSingle(); return r.data; },
     // Cloudflare Turnstile (ligado só quando config.turnstile tem a site key)
     captcha(el) {

@@ -50,6 +50,15 @@ const Deck = {
     }
     return slides;
   },
+  async uploadFiles(m, files) {
+    const uid0 = Cloud.user.id, stamp = Date.now(), out = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], ext = ({ 'image/png': 'png', 'image/webp': 'webp' })[f.type] || 'jpg', path = `${uid0}/${m.id}/${stamp}-a${String(i + 1).padStart(3, '0')}.${ext}`;
+      const { error } = await Cloud.client.storage.from('slides').upload(path, f, { contentType: f.type || 'image/jpeg', upsert: true });
+      if (error) throw error; out.push({ path, tr: '' });
+    }
+    return out;
+  },
   async urls(paths) {
     if (!paths.length || !Cloud.client) return {};
     const { data, error } = await Cloud.client.storage.from('slides').createSignedUrls(paths, 43200); if (error) throw error;
@@ -59,24 +68,37 @@ const Deck = {
   async removeFiles(m) { const p = (m.slides || []).map(s => s.path); if (p.length && Cloud.client) await Cloud.client.storage.from('slides').remove(p).catch(() => {}); }
 };
 
-/* painel dentro do editor */
+/* painel dentro do editor (aba Slides) */
 async function deckPanel(m, host, commit, reload) {
-  const d = m.deck = m.deck || { transition: 'fade', dur: 600 }, urls = await Deck.prepare(m);
-  host.innerHTML = `<div class="card"><b>Slides do PowerPoint</b><p class="mut" style="margin:4px 0 10px">Exporte do PowerPoint como <b>PDF</b> (visual) e envie também o <b>.pptx</b> (texto e notas do apresentador). Cada slide vira um tópico.</p>
-   <div class="row"><div class="sp"><label>PDF</label><input id="fpdf" type="file" accept="application/pdf"></div><div class="sp"><label>PowerPoint (.pptx)</label><input id="fppt" type="file" accept=".pptx"></div></div>
-   <div class="row"><div class="sp"><label>Transição padrão</label><select id="dtr">${transOpts(d.transition)}</select></div><div class="sp"><label>Duração (ms)</label><input id="ddu" type="number" min="100" max="3000" step="100" value="${d.dur}"></div></div>
-   <div class="row" style="margin-top:12px"><button class="btn" id="imp">Importar slides</button><span class="mut" id="ipr"></span></div>
-   <div class="thumbs">${(m.slides || []).map((s, i) => `<div class="th"><img loading="lazy" src="${esc(urls[s.path] || '')}" alt=""><b>${i + 1}</b><select data-i="${i}">${transOpts(s.tr, true)}</select></div>`).join('')}</div></div>`;
-  $('#dtr', host).onchange = e => { d.transition = e.target.value; commit(true); };
-  $('#ddu', host).onchange = e => { d.dur = Math.min(3000, Math.max(100, +e.target.value || 600)); commit(true); };
-  host.querySelectorAll('.th select').forEach(sel => sel.onchange = () => { m.slides[+sel.dataset.i].tr = sel.value; commit(true); });
+  m.slides = m.slides || []; const d = m.deck = m.deck || { transition: 'fade', dur: 600 }, urls = await Deck.prepare(m);
+  const topicsOf = i => m.topics.map((t, k) => t.img === i + 1 ? `${k + 1}. ${t.title}` : '').filter(Boolean).join(', ');
+  // reordena/remove e corrige as ligações tópico → slide
+  const remap = fn => { m.topics.forEach(t => { if (t.img) { const k = fn(t.img - 1); t.img = k >= 0 ? k + 1 : 0; } }); };
+  const finish = () => { save(m); reload(); };
+  host.innerHTML = `<div class="card"><b>Importar do PowerPoint</b><p class="mut" style="margin:4px 0 10px">No PowerPoint: <i>Arquivo, Exportar, PDF</i> (visual). Envie também o <b>.pptx</b> (texto e notas do apresentador). Cada slide vira um tópico.</p>
+   <div class="row"><div class="sp"><label>1. Arquivo PDF</label><input id="fpdf" type="file" accept="application/pdf"></div><div class="sp"><label>2. Arquivo PowerPoint (.pptx)</label><input id="fppt" type="file" accept=".pptx"></div></div>
+   <div class="row" style="margin-top:12px"><button class="btn" id="imp">Importar slides</button><span class="mut" id="ipr"></span></div></div>
+  <div class="card"><b>Transição</b><div class="row"><div class="sp"><label>Padrão da mensagem</label><select id="dtr">${transOpts(d.transition)}</select></div><div class="sp"><label>Duração (ms)</label><input id="ddu" type="number" min="100" max="3000" step="100" value="${d.dur}"></div></div></div>
+  <div class="card"><div class="row"><b>Slides (${m.slides.length})</b><span class="sp"></span><label class="btn ghost sm" style="margin:0;cursor:pointer">+ Adicionar imagens<input id="fadd" type="file" accept="image/*" multiple hidden></label></div>
+   ${m.slides.length ? '' : '<p class="mut">Nenhum slide ainda. Importe acima ou adicione imagens.</p>'}
+   <div class="thumbs">${m.slides.map((s, i) => `<div class="th"><img loading="lazy" src="${esc(urls[s.path] || '')}" alt=""><b>${i + 1}</b>
+    <div class="thm"><small>${esc(topicsOf(i) || 'sem tópico')}</small><select data-i="${i}">${transOpts(s.tr, true)}</select>
+    <div class="row" style="gap:4px"><button class="btn ghost sm" data-mv="${i}:-1" ${i ? '' : 'disabled'}>↑</button><button class="btn ghost sm" data-mv="${i}:1" ${i < m.slides.length - 1 ? '' : 'disabled'}>↓</button>
+    <label class="btn ghost sm" style="margin:0;cursor:pointer">Trocar<input type="file" accept="image/*" data-rp="${i}" hidden></label><button class="btn ghost sm" data-rm="${i}">🗑</button></div></div></div>`).join('')}</div></div>`;
+  $('#dtr', host).onchange = e => { d.transition = e.target.value; commit(); };
+  $('#ddu', host).onchange = e => { d.dur = Math.min(3000, Math.max(100, +e.target.value || 600)); commit(); };
+  host.querySelectorAll('.th select').forEach(sel => sel.onchange = () => { m.slides[+sel.dataset.i].tr = sel.value; commit(); });
+  host.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { commit(); const [i, dir] = b.dataset.mv.split(':').map(Number), j = i + dir; const a = m.slides.map((_, k) => k); [a[i], a[j]] = [a[j], a[i]]; m.slides = a.map(k => m.slides[k]); remap(o => a.indexOf(o)); finish(); });
+  host.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { const i = +b.dataset.rm; if (!(await modal({ title: `Remover o slide ${i + 1}?`, html: 'A imagem será apagada. O tópico ligado a ela continua, sem slide.', ok: 'Remover', cancel: 'Cancelar', danger: true }))) return; commit(); const p = m.slides[i].path; Cloud.client.storage.from('slides').remove([p]).catch(() => {}); m.slides.splice(i, 1); remap(o => o === i ? -1 : o > i ? o - 1 : o); finish(); });
+  host.querySelectorAll('[data-rp]').forEach(inp => inp.onchange = async () => { const f = inp.files[0]; if (!f) return; commit(); const i = +inp.dataset.rp; try { const [ns] = await Deck.uploadFiles(m, [f]); Cloud.client.storage.from('slides').remove([m.slides[i].path]).catch(() => {}); m.slides[i].path = ns.path; toast('Slide substituído.', 'ok'); finish(); } catch (e) { toast('Erro: ' + e.message); } });
+  $('#fadd', host).onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; commit(); try { const add = await Deck.uploadFiles(m, fs); m.slides.push(...add); toast(`${add.length} imagem(ns) adicionada(s).`, 'ok'); finish(); } catch (er) { toast('Erro: ' + er.message); } };
   $('#imp', host).onclick = async () => {
     const fp = $('#fpdf', host).files[0], fx = $('#fppt', host).files[0], pr = $('#ipr', host), btn = $('#imp', host);
     if (!fp && !fx) return toast('Escolha o PDF e/ou o .pptx.');
     if (m.topics.length && !(await modal({ title: 'Substituir o esboço?', html: 'Importar vai criar os tópicos a partir dos slides e substituir o esboço atual.', ok: 'Importar', cancel: 'Cancelar', danger: true }))) return;
     btn.disabled = true;
     try {
-      commit(true);
+      commit();
       let info = null, blobs = null;
       if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
       if (fp) { blobs = await Deck.pdfPages(fp, (i, n) => pr.textContent = `Convertendo página ${i} de ${n}...`); }
@@ -87,7 +109,7 @@ async function deckPanel(m, host, commit, reload) {
         const x = info && info[i], paragraphs = x ? (x.notes.length ? x.notes : x.body) : [];
         return { title: (x && x.title) || `Slide ${i + 1}`, sub: '', verse: null, img: blobs ? i + 1 : 0, blocks: paragraphs.map(t => ({ type: x.notes.length ? 'p' : 'li', text: t })) };
       });
-      save(m); toast('Slides importados.', 'ok'); reload();
+      toast('Slides importados.', 'ok'); finish();
     } catch (e) { toast('Erro na importação: ' + (e.message || e)); btn.disabled = false; pr.textContent = ''; }
   };
 }

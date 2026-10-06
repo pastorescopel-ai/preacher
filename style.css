@@ -123,3 +123,7 @@ body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .th b{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.65);padding:2px 8px;border-radius:8px;font-size:12px}
 .th select{border-radius:0;border:0;font-size:12px;padding:6px}
 .pthumb{float:right;width:min(34vw,260px);margin:0 0 10px 14px;border-radius:12px;border:1px solid #2c3463;overflow:hidden;background:#000}.pthumb img{width:100%;display:block}
+
+.thm{padding:6px;display:grid;gap:6px}.thm small{color:var(--mut);font-size:11px;line-height:1.3;min-height:14px}
+.thm .btn.sm{padding:6px 9px;font-size:12px}.th select{border-radius:8px;border:1px solid #2c3463;margin:0}
+.thumbs{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}

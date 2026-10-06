@@ -1,4 +1,5 @@
 'use strict';
+const APP_VERSION = '2026.10.05-4';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -111,7 +112,7 @@ function home() {
    <div class="row" style="margin-top:12px"><button class="btn" id="go-preach">▶ Iniciar pregação</button><button class="btn ghost" id="go-edit">Editar</button></div></div>` : ''}
   <div class="card"><small class="mut"><b>RESUMO</b></small><div class="stats">
    <div><b>${msgs.length}</b>mensagens</div><div><b>${new Set(msgs.map(m => m.folder).filter(Boolean)).size}</b>pastas</div><div><b>${msgs.filter(m => m.fav).length}</b>favoritas</div></div></div>`;
-  if (next) { $('#go-preach').onclick = () => preach(next.id); $('#go-edit').onclick = () => go('edit', next.id); }
+  if (next) { $('#go-preach').onclick = () => preach(next.id); $('#go-edit').onclick = () => { edit.tab = 'esb'; go('edit', next.id); }; }
 }
 function list() {
   const q = (list.q || '').toLowerCase();
@@ -119,31 +120,37 @@ function list() {
   app.innerHTML = `<div class="row"><h1>Mensagens</h1><span class="sp"></span><button class="btn" id="new">+ Nova</button></div>
   <input id="q" placeholder="Buscar mensagem..." value="${esc(list.q || '')}" style="margin:12px 0">
   <div class="grid">${shown.map(m => `<div class="msg"><h3>${m.fav ? '<span class="y">★</span> ' : ''}${esc(m.title)}</h3>
-   <small>${esc(m.theme)}${m.folder ? ' · ' + esc(m.folder) : ''}</small><small>${m.minutes} min · ${m.topics.length} tópicos</small>
-   <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
+   <small>${esc(m.theme)}${m.folder ? ' · ' + esc(m.folder) : ''}</small><small>${m.minutes} min · ${m.topics.length} tópicos${(m.slides || []).length ? ' · ' + m.slides.length + ' slides' : ''}</small>
+   <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-s="${m.id}">Slides</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
   $('#q').oninput = e => { list.q = e.target.value; const p = e.target.selectionStart; list(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   $('#new').onclick = () => { const m = { id: uid(), title: 'Nova mensagem', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [], slides: [], deck: { transition: 'fade', dur: 600 } }; msgs.unshift(m); save(m); go('edit', m.id); };
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => preach(b.dataset.p));
-  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => go('edit', b.dataset.e));
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { edit.tab = 'esb'; go('edit', b.dataset.e); });
+  app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { edit.tab = 'sld'; go('edit', b.dataset.s); });
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const m = find(b.dataset.f); m.fav = !m.fav; save(m); list(); });
 }
-function edit(id) {
+function edit(id, tab) {
   const m = find(id); if (!m) return go('msgs');
-  app.innerHTML = `<div class="row"><h1>Editar</h1><span class="sp"></span><button class="btn ghost sm" id="del">Excluir</button></div>
+  tab = tab || edit.tab || 'esb'; edit.tab = tab;
+  app.innerHTML = `<div class="row"><h1>Editar</h1><span class="sp"></span><button class="btn ghost sm" id="tlb">Telão</button><button class="btn ghost sm" id="del">Excluir</button></div>
+  <div class="tabs" id="etabs"><button data-t="esb" class="${tab === 'esb' ? 'on' : ''}">Esboço</button><button data-t="sld" class="${tab === 'sld' ? 'on' : ''}">Slides${(m.slides || []).length ? ' (' + m.slides.length + ')' : ''}</button></div>
+  <div id="tab-esb" class="${tab === 'esb' ? '' : 'hide'}">
   <label>Título</label><input id="t" value="${esc(m.title)}"><label>Tema / texto bíblico</label><input id="th" value="${esc(m.theme)}">
   <div class="row"><div class="sp"><label>Duração (min)</label><input id="mi" type="number" min="1" value="${m.minutes}"></div><div class="sp"><label>Pasta</label><input id="fo" value="${esc(m.folder || '')}"></div></div>
   <label>Versículo base (referência)</label><input id="br" value="${esc(m.baseRef)}"><label>Versículo base (texto)</label><textarea id="bt" style="min-height:70px;font-family:inherit">${esc(m.baseText)}</textarea>
-  <label>Esboço · "## Tópico", "- item", "Ideia central:", "Aplicação:", "Ilustração:", "Citação:", "Transição:", "v: Ref | texto", "slide: subtítulo"</label>
-  <textarea id="ou">${esc(outlineText(m.topics))}</textarea>
-  <div id="deckhost"></div>
+  <label>Esboço · "## Tópico", "- item", "Ideia central:", "Aplicação:", "Ilustração:", "Citação:", "Transição:", "v: Ref | texto", "slide: subtítulo", "img: 3" (liga o slide 3 ao tópico)</label>
+  <textarea id="ou">${esc(outlineText(m.topics))}</textarea></div>
+  <div id="tab-sld" class="${tab === 'sld' ? '' : 'hide'}"><div id="deckhost"></div></div>
   <div style="height:110px"></div>
   <div class="actionbar"><button class="btn ghost" id="cn">Cancelar</button><button class="btn ghost" id="pr">Salvar e pregar</button><button class="btn" id="ok">Salvar</button></div>`;
+  const commit = () => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
+  app.querySelectorAll('#etabs button').forEach(b => b.onclick = () => { commit(); edit(id, b.dataset.t); });
   $('#cn').onclick = () => go('msgs');
-  deckPanel(m, $('#deckhost'), commit, () => go('edit', m.id));
-  const commit = quiet => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
+  $('#tlb').onclick = connectModal;
   $('#ok').onclick = () => { commit(); go('msgs'); };
   $('#pr').onclick = () => { commit(); preach(m.id); };
-  $('#del').onclick = async () => { if (await modal({ title: 'Excluir mensagem?', html: `"${esc(m.title)}" será apagada de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true })) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) Cloud.remove(m.id).catch(e => toast(e.message)); go('msgs'); } };
+  $('#del').onclick = async () => { if (await modal({ title: 'Excluir mensagem?', html: `"${esc(m.title)}" será apagada de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true })) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) { Deck.removeFiles(m); Cloud.remove(m.id).catch(e => toast(e.message)); } go('msgs'); } };
+  if (tab === 'sld') deckPanel(m, $('#deckhost'), commit, () => edit(id, 'sld'));
 }
 function projScreen() {
   const n = Screen.count;
@@ -163,8 +170,21 @@ async function conta(msg, mode = 'in') {
   if (!Cloud.available) { app.innerHTML = '<h1>Conta</h1><p class="mut">Nuvem indisponível (sem internet ao carregar a biblioteca). Recarregue com internet.</p>'; return; }
   if (Cloud.on) {
     const p = (await Cloud.profile().catch(() => null)) || {};
-    app.innerHTML = `<h1>Conta</h1><div class="card"><b>${esc(p.full_name || Cloud.user.email)}</b><p class="mut">${esc(Cloud.user.email)}${p.role ? ' · ' + esc(p.role) : ''}${p.church ? '<br>' + esc(p.church) : ''}${p.city ? ' · ' + esc(p.city) : ''}</p>
-    <p class="mut">Sincronizado com a nuvem. Suas mensagens aparecem em qualquer aparelho em que você entrar.</p><button class="btn ghost" id="out">Sair</button></div>`;
+    app.innerHTML = `<h1>Conta</h1>
+    <div class="card"><b>Meus dados</b><form id="pf"><label>Nome completo</label><input id="pn" value="${esc(p.full_name)}" autocomplete="name">
+     <div class="row"><div class="sp"><label>Igreja</label><input id="pc" value="${esc(p.church)}"></div><div class="sp"><label>Função</label><input id="pr" value="${esc(p.role)}" placeholder="pastor, ancião, diácono..."></div></div>
+     <div class="row"><div class="sp"><label>Cidade</label><input id="pi" value="${esc(p.city)}"></div><div class="sp"><label>Telefone</label><input id="pp" type="tel" value="${esc(p.phone)}" autocomplete="tel"></div></div>
+     <div class="row" style="margin-top:14px"><button class="btn" id="sv">Salvar meus dados</button></div></form></div>
+    <div class="card"><b>E-mail</b><p class="mut" style="margin:4px 0 0">Atual: ${esc(Cloud.user.email)}</p><form id="ef"><label>Novo e-mail</label><input id="ne" type="email" autocomplete="email">
+     <div class="row" style="margin-top:12px"><button class="btn ghost" id="se">Alterar e-mail</button></div></form></div>
+    <div class="card"><b>Senha</b><form id="wf"><label>Nova senha (mín. 8, com letras e números)</label><input id="n1" type="password" autocomplete="new-password"><div class="meter"><i id="mt2"></i></div>
+     <label>Repetir nova senha</label><input id="n2" type="password" autocomplete="new-password"><div class="row" style="margin-top:12px"><button class="btn ghost" id="sw">Alterar senha</button></div></form></div>
+    <div class="card"><p class="mut" style="margin:0 0 10px">Sincronizado com a nuvem. Versão do app: <b>${APP_VERSION}</b></p><div class="row"><button class="btn ghost" id="upd">Buscar atualização</button><button class="btn ghost" id="out">Sair</button></div></div>`;
+    $('#pf').onsubmit = async ev => { ev.preventDefault(); const b = $('#sv'); b.disabled = true; try { await Cloud.saveProfile({ full_name: $('#pn').value.trim(), church: $('#pc').value.trim(), role: $('#pr').value.trim(), city: $('#pi').value.trim(), phone: $('#pp').value.trim() }); toast('Dados salvos.', 'ok'); } catch (e) { toast('Erro: ' + e.message); } b.disabled = false; };
+    $('#ef').onsubmit = async ev => { ev.preventDefault(); const e = $('#ne').value.trim(); if (!e) return toast('Informe o novo e-mail.'); try { await Cloud.changeEmail(e); await modal({ title: 'Confirme o novo e-mail', html: 'Enviamos um link de confirmação. A troca só vale depois de confirmar.' }); } catch (er) { toast('Erro: ' + er.message); } };
+    $('#n1').oninput = e => { const n = PW(e.target.value), m = $('#mt2'); m.style.width = n * 25 + '%'; m.style.background = ['#ef4444', '#ef4444', '#fb923c', '#ffd60a', '#34d399'][n]; };
+    $('#wf').onsubmit = async ev => { ev.preventDefault(); const a = $('#n1').value; if (a.length < 8 || PW(a) < 3) return toast('Senha fraca: use 8 ou mais caracteres, com letras e números.'); if (a !== $('#n2').value) return toast('As senhas não são iguais.'); try { await Cloud.changePassword(a); $('#n1').value = $('#n2').value = ''; toast('Senha alterada.', 'ok'); } catch (er) { toast('Erro: ' + er.message); } };
+    $('#upd').onclick = async () => { try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch {} location.reload(); };
     $('#out').onclick = async () => { await Cloud.signOut(); conta(); }; return;
   }
   const up = mode === 'up';
