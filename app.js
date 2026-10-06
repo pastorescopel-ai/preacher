@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '2026.10.05-5';
+const APP_VERSION = '2026.10.05-6';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -121,7 +121,7 @@ function list() {
   <small class="mut">Versão ${APP_VERSION}</small><input id="q" placeholder="Buscar mensagem..." value="${esc(list.q || '')}" style="margin:12px 0">
   <div class="grid">${shown.map(m => `<div class="msg"><h3>${m.fav ? '<span class="y">★</span> ' : ''}${esc(m.title)}</h3>
    <small>${esc(m.theme)}${m.folder ? ' · ' + esc(m.folder) : ''}</small><small>${m.minutes} min · ${m.topics.length} tópicos${(m.slides || []).length ? ' · ' + m.slides.length + ' slides' : ''}</small>
-   <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-s="${m.id}">Slides</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button><button class="btn ghost sm" data-x="${m.id}" aria-label="Excluir">🗑</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
+   <div class="row"><button class="btn sm" data-p="${m.id}">▶ ${(m.slides || []).length ? 'Apresentar' : 'Pregar'}</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-s="${m.id}">Slides</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button><button class="btn ghost sm" data-x="${m.id}" aria-label="Excluir">🗑</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
   $('#q').oninput = e => { list.q = e.target.value; const p = e.target.selectionStart; list(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   $('#imp0').onclick = importNew;
   app.querySelectorAll('[data-x]').forEach(b => b.onclick = () => removeMsg(find(b.dataset.x), true));
@@ -151,7 +151,7 @@ function edit(id, tab) {
   <textarea id="ou">${esc(outlineText(m.topics))}</textarea></div>
   <div id="tab-sld" class="${tab === 'sld' ? '' : 'hide'}"><div id="deckhost"></div></div>
   <div style="height:110px"></div>
-  <div class="actionbar"><button class="btn ghost" id="cn">Cancelar</button><button class="btn ghost" id="pr">Salvar e pregar</button><button class="btn" id="ok">Salvar</button></div>`;
+  <div class="actionbar"><button class="btn ghost" id="cn">Cancelar</button><button class="btn ghost" id="pr">Salvar e ${(m.slides || []).length ? 'apresentar' : 'pregar'}</button><button class="btn" id="ok">Salvar</button></div>`;
   const commit = () => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
   app.querySelectorAll('#etabs button').forEach(b => b.onclick = () => { commit(); edit(id, b.dataset.t); });
   $('#cn').onclick = () => go('msgs');
@@ -272,6 +272,14 @@ function blockHtml(blocks) {
   }
   return out + (ul ? '</ul>' : '');
 }
+const thumbOf = t => { const im = t && slideOf(t); return im ? `<img src="${esc(im.u)}" alt="">` : `<div class="stxt">${esc(t ? t.title : '')}</div>`; };
+function stageHtml() {
+  if (!(P.m.slides || []).length) return '';
+  const nx = P.m.topics[P.i + 1];
+  return `<div class="stage"><div class="sbox big"><i>AGORA · ${P.i + 1}/${P.m.topics.length}</i>${thumbOf(topic())}</div>
+   <div class="sbox"><i>PRÓXIMO</i>${nx ? thumbOf(nx) : '<div class="stxt end">Fim</div>'}</div></div>
+   <div class="film">${P.m.topics.map((x, k) => `<button data-k="${k}" class="${k === P.i ? 'cur' : ''}">${thumbOf(x)}<b>${k + 1}</b></button>`).join('')}</div>`;
+}
 function drawPreach(dir) {
   const t = topic(), v = verseOf(), n = P.m.topics.length;
   $('#preach').innerHTML = `<div class="bar"><button class="btn ghost sm" id="x">←</button><span class="sp"></span>
@@ -279,11 +287,14 @@ function drawPreach(dir) {
    <button class="btn ghost sm" id="pp">${P.run ? '⏸' : '▶'}</button><span class="sp"></span></div>
   <div class="pbar"><small class="mut">TÓPICO ${P.i + 1} DE ${n}</small><span class="sp"></span><button class="chip" id="tl"><i></i>Telão</button><button class="btn ghost sm" id="bk">${P.black ? 'Mostrar' : 'Preto'}</button>
    <select id="jump">${P.m.topics.map((x, k) => `<option value="${k}" ${k === P.i ? 'selected' : ''}>${k + 1}. ${esc(x.title)}</option>`).join('')}</select></div>
-  <div class="body ${dir || ''}">${slideOf(t) ? `<div class="pthumb"><img src="${esc(slideOf(t).u)}" alt=""></div>` : ''}<h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
+  ${stageHtml()}
+  <div class="body ${dir || ''}"><h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
    <div class="row" style="margin-top:20px"><button class="btn ghost" id="pv" ${P.i ? '' : 'disabled'}>← Anterior</button><button class="btn" id="nx" ${P.i < n - 1 ? '' : 'disabled'}>Próximo →</button></div></div>
   ${v ? `<button class="fab ${P.verse ? 'on' : ''}" id="fab" title="Projetar versículo">📖</button>
   <div id="drawer" class="${P.open ? 'open' : ''}"><small>VERSÍCULO${topic().verse ? '' : ' BASE'} · ${esc(v.ref)}</small><p>${esc(v.text)}</p></div>` : ''}`;
   $('#x').onclick = leave;
+  $('#preach').querySelectorAll('.film button').forEach(b => b.onclick = () => { const k = +b.dataset.k; if (k === P.i) return; const d = k > P.i ? 'next' : 'prev'; P.i = k; drawPreach(d); sendSlide(); });
+  $('#preach .film .cur')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   $('#tl').onclick = connectModal;
   $('#bk').onclick = () => { if (P.black) sendSlide(); else { project({ type: 'black', tr: 'fade', dur: 400 }); P.black = true; } drawPreach(); };
   $('#pp').onclick = toggle;
@@ -304,6 +315,9 @@ function tick() {
   $('#tmr').className = 'clock ' + (pct >= 1 ? 'red' : pct >= .9 ? 'hot' : pct >= .75 ? 'warn' : '');
   $('#preach').classList.toggle('over', pct >= 1);
 }
+let swipeX = null;
+$('#preach').addEventListener('touchstart', e => { swipeX = e.target.closest('.film') ? null : e.touches[0].clientX; }, { passive: true });
+$('#preach').addEventListener('touchend', e => { if (swipeX == null) return; const dx = e.changedTouches[0].clientX - swipeX; swipeX = null; if (Math.abs(dx) > 70) step(dx < 0 ? 1 : -1); }, { passive: true });
 addEventListener('keydown', e => { if ($('#preach').classList.contains('hide')) return;
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'Escape') leave(); });
 

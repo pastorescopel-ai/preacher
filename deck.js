@@ -64,7 +64,7 @@ const Deck = {
     const { data, error } = await Cloud.client.storage.from('slides').createSignedUrls(paths, 43200); if (error) throw error;
     const o = {}; data.forEach(d => { if (d.signedUrl) o[d.path] = d.signedUrl; }); return o;
   },
-  async prepare(m) { try { return await this.urls((m.slides || []).map(s => s.path)); } catch { return {}; } },
+  async prepare(m) { try { const o = await this.urls((m.slides || []).map(s => s.path)); if ((m.slides || []).length && !Object.keys(o).length) toast('Não consegui abrir as imagens dos slides. Entre de novo na Conta.'); return o; } catch (e) { toast('Erro ao carregar slides: ' + (e.message || e)); return {}; } },
   async runImport(m, fp, fx, pr) {
     let info = null, blobs = null;
     if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
@@ -88,7 +88,7 @@ async function deckPanel(m, host, commit, reload) {
   // reordena/remove e corrige as ligações tópico → slide
   const remap = fn => { m.topics.forEach(t => { if (t.img) { const k = fn(t.img - 1); t.img = k >= 0 ? k + 1 : 0; } }); };
   const finish = () => { save(m); reload(); };
-  host.innerHTML = `<div class="card"><b>Importar do PowerPoint</b><p class="mut" style="margin:4px 0 10px">No PowerPoint: <i>Arquivo, Exportar, PDF</i> (visual). Envie também o <b>.pptx</b> (texto e notas do apresentador). Cada slide vira um tópico.</p>
+  host.innerHTML = `${m.slides.length ? '<div class="card hero"><div class="row"><div class="sp"><b>Pronto para apresentar</b><div class="mut">' + m.slides.length + ' slides · ' + m.topics.length + ' tópicos. Conecte o telão e toque em Apresentar.</div></div><button class="btn ghost" id="hc">Telão</button><button class="btn" id="ha">▶ Apresentar</button></div></div>' : ''}<div class="card"><b>Importar do PowerPoint</b><p class="mut" style="margin:4px 0 10px">No PowerPoint: <i>Arquivo, Exportar, PDF</i> (visual). Envie também o <b>.pptx</b> (texto e notas do apresentador). Cada slide vira um tópico.</p>
    <div class="row"><div class="sp"><label>1. Arquivo PDF</label><input id="fpdf" type="file" accept="application/pdf"></div><div class="sp"><label>2. Arquivo PowerPoint (.pptx)</label><input id="fppt" type="file" accept=".pptx"></div></div>
    <div class="row" style="margin-top:12px"><button class="btn" id="imp">Importar slides</button><span class="mut" id="ipr"></span></div></div>
   <div class="card"><b>Transição</b><div class="row"><div class="sp"><label>Padrão da mensagem</label><select id="dtr">${transOpts(d.transition)}</select></div><div class="sp"><label>Duração (ms)</label><input id="ddu" type="number" min="100" max="3000" step="100" value="${d.dur}"></div></div></div>
@@ -98,6 +98,7 @@ async function deckPanel(m, host, commit, reload) {
     <div class="thm"><small>${esc(topicsOf(i) || 'sem tópico')}</small><select data-i="${i}">${transOpts(s.tr, true)}</select>
     <div class="row" style="gap:4px"><button class="btn ghost sm" data-mv="${i}:-1" ${i ? '' : 'disabled'}>↑</button><button class="btn ghost sm" data-mv="${i}:1" ${i < m.slides.length - 1 ? '' : 'disabled'}>↓</button>
     <label class="btn ghost sm" style="margin:0;cursor:pointer">Trocar<input type="file" accept="image/*" data-rp="${i}" hidden></label><button class="btn ghost sm" data-rm="${i}">🗑</button></div></div></div>`).join('')}</div></div>`;
+  const ha = $('#ha', host); if (ha) { ha.onclick = () => { commit(); preach(m.id); }; $('#hc', host).onclick = connectModal; }
   $('#dtr', host).onchange = e => { d.transition = e.target.value; commit(); };
   $('#ddu', host).onchange = e => { d.dur = Math.min(3000, Math.max(100, +e.target.value || 600)); commit(); };
   host.querySelectorAll('.th select').forEach(sel => sel.onchange = () => { m.slides[+sel.dataset.i].tr = sel.value; commit(); });
