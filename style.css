@@ -112,3 +112,14 @@ nav{height:calc(72px + env(safe-area-inset-bottom));padding-bottom:env(safe-area
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .actionbar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:10px;justify-content:center;padding:14px 16px 10px;background:linear-gradient(rgba(7,11,31,0),#070b1f 40%)}
 .actionbar .btn{flex:0 1 auto}
+.qr{width:190px;margin:0 auto 10px;background:#fff;padding:6px;border-radius:12px}.qr svg{display:block;width:100%;height:auto}
+.conn{margin:6px 0 10px;font-size:14px;color:var(--mut)}.conn.ok{color:var(--g);font-weight:700}
+.toast.ok{background:var(--g);color:#052e1f}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--r);display:inline-block}.chip.ok i{background:var(--g)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.th{position:relative;background:var(--card2);border-radius:12px;overflow:hidden;animation:viewIn .35s both}
+.th img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#000}
+.th b{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.65);padding:2px 8px;border-radius:8px;font-size:12px}
+.th select{border-radius:0;border:0;font-size:12px;padding:6px}
+.pthumb{float:right;width:min(34vw,260px);margin:0 0 10px 14px;border-radius:12px;border:1px solid #2c3463;overflow:hidden;background:#000}.pthumb img{width:100%;display:block}

@@ -3,11 +3,11 @@ const Cloud = (() => {
   const cfg = window.PREACHER_CFG;
   const sb = window.supabase && cfg ? window.supabase.createClient(cfg.url, cfg.key) : null;
   let user = null;
-  const toRow = m => ({ id: m.id, title: m.title, theme: m.theme || '', minutes: m.minutes, folder: m.folder || '', fav: !!m.fav, base_ref: m.baseRef || '', base_text: m.baseText || '', topics: m.topics, updated_at: new Date().toISOString() });
-  const fromRow = r => ({ id: r.id, title: r.title, theme: r.theme, minutes: r.minutes, folder: r.folder, fav: r.fav, baseRef: r.base_ref, baseText: r.base_text, topics: r.topics });
+  const toRow = m => ({ id: m.id, title: m.title, theme: m.theme || '', minutes: m.minutes, folder: m.folder || '', fav: !!m.fav, base_ref: m.baseRef || '', base_text: m.baseText || '', topics: m.topics, slides: m.slides || [], deck: m.deck || { transition: 'fade', dur: 600 }, updated_at: new Date().toISOString() });
+  const fromRow = r => ({ id: r.id, title: r.title, theme: r.theme, minutes: r.minutes, folder: r.folder, fav: r.fav, baseRef: r.base_ref, baseText: r.base_text, topics: r.topics, slides: r.slides || [], deck: r.deck || { transition: 'fade', dur: 600 } });
   const must = ({ error, data }) => { if (error) throw error; return data; };
   const api = {
-    available: !!sb, onauth: null,
+    available: !!sb, onauth: null, get client() { return sb; },
     get on() { return !!user; }, get user() { return user; },
     async init() {
       if (!sb) return null;

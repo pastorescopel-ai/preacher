@@ -15,7 +15,8 @@ function parseOutline(txt) {
     if (line.startsWith('## ')) { t = { title: line.slice(3).trim(), sub: '', verse: null, blocks: [] }; topics.push(t); continue; }
     if (!t) { t = { title: 'Introdução', sub: '', verse: null, blocks: [] }; topics.push(t); }
     let m;
-    if ((m = line.match(/^v:\s*(.+?)\s*\|\s*(.+)$/i))) t.verse = { ref: m[1], text: m[2] };
+    if ((m = line.match(/^img:\s*(\d+)$/i))) t.img = +m[1];
+    else if ((m = line.match(/^v:\s*(.+?)\s*\|\s*(.+)$/i))) t.verse = { ref: m[1], text: m[2] };
     else if ((m = line.match(/^slide:\s*(.+)$/i))) t.sub = m[1];
     else if (line.startsWith('- ')) t.blocks.push({ type: 'li', text: line.slice(2) });
     else if ((m = line.match(/^([^:]{3,22}):\s*(.+)$/)) && LABELS[m[1].toLowerCase()]) t.blocks.push({ type: LABELS[m[1].toLowerCase()], text: m[2] });
@@ -24,7 +25,7 @@ function parseOutline(txt) {
   return topics;
 }
 function outlineText(topics) {
-  return topics.map(t => ['## ' + t.title, t.sub && 'slide: ' + t.sub, t.verse && `v: ${t.verse.ref} | ${t.verse.text}`,
+  return topics.map(t => ['## ' + t.title, t.sub && 'slide: ' + t.sub, t.img && 'img: ' + t.img, t.verse && `v: ${t.verse.ref} | ${t.verse.text}`,
     ...t.blocks.map(b => b.type === 'li' ? '- ' + b.text : b.type === 'p' ? b.text : `${LABEL_NAMES[b.type]}: ${b.text}`)].filter(Boolean).join('\n')).join('\n\n');
 }
 
@@ -58,7 +59,7 @@ slide: Conhecê-lo de verdade
 }];
 let msgs = [];
 const save = m => { LS.set('preacher_msgs', msgs); if (m && Cloud.on) Cloud.upsert(m).catch(e => toast('Erro ao salvar na nuvem: ' + e.message)); };
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
+function toast(t, kind) { const d = document.createElement('div'); d.className = 'toast ' + (kind || ''); d.textContent = t; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
 function modal({ title, html = '', ok = 'OK', cancel = null, danger = false }) {
   return new Promise(res => {
     const b = document.createElement('div'); b.className = 'mback';
@@ -84,7 +85,7 @@ const find = id => msgs.find(m => m.id === id);
 
 /* ---------- telão (sincronização) ---------- */
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('preacher') : null;
-function project(payload) { LS.set('preacher_proj', payload); bc && bc.postMessage(payload); Cloud.push(payload).catch(() => {}); }
+function project(payload) { bc && bc.postMessage(payload); Screen.send(payload); }
 
 /* ---------- telas ---------- */
 let view = 'home';
@@ -121,7 +122,7 @@ function list() {
    <small>${esc(m.theme)}${m.folder ? ' · ' + esc(m.folder) : ''}</small><small>${m.minutes} min · ${m.topics.length} tópicos</small>
    <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
   $('#q').oninput = e => { list.q = e.target.value; const p = e.target.selectionStart; list(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
-  $('#new').onclick = () => { const m = { id: uid(), title: 'Nova mensagem', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [] }; msgs.unshift(m); save(m); go('edit', m.id); };
+  $('#new').onclick = () => { const m = { id: uid(), title: 'Nova mensagem', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [], slides: [], deck: { transition: 'fade', dur: 600 } }; msgs.unshift(m); save(m); go('edit', m.id); };
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => preach(b.dataset.p));
   app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => go('edit', b.dataset.e));
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const m = find(b.dataset.f); m.fav = !m.fav; save(m); list(); });
@@ -134,23 +135,27 @@ function edit(id) {
   <label>Versículo base (referência)</label><input id="br" value="${esc(m.baseRef)}"><label>Versículo base (texto)</label><textarea id="bt" style="min-height:70px;font-family:inherit">${esc(m.baseText)}</textarea>
   <label>Esboço · "## Tópico", "- item", "Ideia central:", "Aplicação:", "Ilustração:", "Citação:", "Transição:", "v: Ref | texto", "slide: subtítulo"</label>
   <textarea id="ou">${esc(outlineText(m.topics))}</textarea>
+  <div id="deckhost"></div>
   <div style="height:110px"></div>
   <div class="actionbar"><button class="btn ghost" id="cn">Cancelar</button><button class="btn ghost" id="pr">Salvar e pregar</button><button class="btn" id="ok">Salvar</button></div>`;
   $('#cn').onclick = () => go('msgs');
-  const commit = () => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
+  deckPanel(m, $('#deckhost'), commit, () => go('edit', m.id));
+  const commit = quiet => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
   $('#ok').onclick = () => { commit(); go('msgs'); };
   $('#pr').onclick = () => { commit(); preach(m.id); };
   $('#del').onclick = async () => { if (await modal({ title: 'Excluir mensagem?', html: `"${esc(m.title)}" será apagada de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true })) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) Cloud.remove(m.id).catch(e => toast(e.message)); go('msgs'); } };
 }
 function projScreen() {
-  const url = new URL('projetor.html', location.href).href;
-  app.innerHTML = `<h1>Telão</h1><p class="mut">Abra esta página no computador ligado ao datashow. Ela troca de slide sozinha quando você muda de tópico no tablet.</p>
-  <div class="card"><b>1. Mesmo aparelho ou mesmo navegador</b><p class="mut">Funciona já, sem internet: abra o telão em outra aba ou janela.</p>
-  <div class="row"><button class="btn" id="op">Abrir telão em nova janela</button><button class="btn ghost" id="bl">Tela preta</button></div></div>
-  <div class="card"><b>2. Outro aparelho (notebook no datashow)</b><p class="mut">Precisa da nuvem (Supabase), que é a próxima etapa. Endereço do telão:</p><code style="word-break:break-all">${esc(url)}</code></div>
-  <div class="card"><b>3. Espelhamento</b><p class="mut">AirPlay ou cabo: espelhe a tela do tablet e deixe o modo pregação aberto. Para só o slide, use o método 1.</p></div>`;
-  $('#op').onclick = () => open(url, 'preacher_telao', 'width=1280,height=720');
-  $('#bl').onclick = () => project({ type: 'black' });
+  const n = Screen.count;
+  app.innerHTML = `<h1>Telão</h1><p class="mut">Conecte o computador do datashow com um toque. O slide muda sozinho quando você avança no tablet.</p>
+  <div class="card"><div class="row"><span class="chip ${n ? 'ok' : ''}" id="chip"><i></i><span id="ctx">${n ? n + ' telão conectado' : 'Nenhum telão conectado'}</span></span><span class="sp"></span><button class="btn" id="cn2">Conectar telão</button></div>
+   <p class="mut" style="margin:12px 0 0">Toque em <b>Conectar telão</b> e envie o link por AirDrop (ou leia o QR). No Mac, o link abre o telão já conectado, sem login.</p></div>
+  <div class="card"><b>Controle do telão</b><div class="row" style="margin-top:10px"><button class="btn ghost" id="wt">Tela de espera</button><button class="btn ghost" id="bl">Tela preta</button></div></div>
+  <div class="card"><b>Espelhamento (alternativa)</b><p class="mut">AirPlay ou cabo mostram a tela inteira do tablet. Para projetar só o slide, use o telão conectado.</p></div>`;
+  $('#cn2').onclick = connectModal;
+  $('#bl').onclick = () => project({ type: 'black', tr: 'fade' });
+  $('#wt').onclick = () => project({ type: 'wait', title: 'PREACHER', sub: 'Bem-vindos', tr: 'fade' });
+  const off = Screen.on(c => { const e = $('#ctx'); if (!e) return off(); e.textContent = c ? c + ' telão conectado' : 'Nenhum telão conectado'; $('#chip').classList.toggle('ok', !!c); });
 }
 
 const PW = p => { let n = 0; if (p.length >= 8) n++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) n++; if (/\d/.test(p)) n++; if (/[^A-Za-z0-9]/.test(p) || p.length >= 14) n++; return n; };
@@ -196,18 +201,19 @@ async function conta(msg, mode = 'in') {
   };
 }
 Cloud.onauth = async u => {
-  if (u) { await syncFromCloud(); go(view === 'conta' ? 'home' : view); return; }
-  msgs = []; try { localStorage.removeItem('preacher_msgs'); localStorage.removeItem('preacher_proj'); } catch {}
+  if (u) { Screen.connect(); await syncFromCloud(); go(view === 'conta' ? 'home' : view); return; }
+  Screen.disconnect(); msgs = []; try { localStorage.removeItem('preacher_msgs'); localStorage.removeItem('preacher_proj'); } catch {}
   const pv = $('#preach'); pv.classList.add('hide'); document.body.style.overflow = ''; clearInterval(P.tick); go('conta');
 };
 
 /* ---------- modo pregação ---------- */
-const P = { m: null, i: 0, run: false, acc: 0, t0: 0, verse: false, open: false, tick: null, wake: null };
+const P = { m: null, i: 0, run: false, acc: 0, t0: 0, verse: false, open: false, tick: null, wake: null, urls: {}, black: false };
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-function preach(id) {
+async function preach(id) {
   const m = find(id); if (!m) return;
-  Object.assign(P, { m, i: 0, run: false, acc: 0, verse: false, open: false });
+  Object.assign(P, { m, i: 0, run: false, acc: 0, verse: false, open: false, black: false, urls: {} });
   if (!m.topics.length) { modal({ title: 'Sem tópicos', html: 'Esta mensagem ainda não tem tópicos. Escreva o esboço primeiro.' }); return go('edit', id); }
+  if ((m.slides || []).length) P.urls = await Deck.prepare(m);
   const pv = $('#preach'); pv.classList.remove('hide', 'leave'); pv.classList.add('enter'); document.body.style.overflow = 'hidden';
   navigator.wakeLock?.request('screen').then(w => P.wake = w).catch(() => {});
   drawPreach(); sendSlide();
@@ -218,7 +224,13 @@ function leave() {
 }
 const topic = () => P.m.topics[P.i];
 const verseOf = () => topic().verse || (P.m.baseRef ? { ref: P.m.baseRef, text: P.m.baseText } : null);
-function sendSlide() { const t = topic(); project({ type: 'slide', kicker: P.m.title, title: (t.sub || t.title), sub: t.sub ? t.title : '' }); P.verse = false; }
+const deckOf = () => ({ tr: (P.m.deck && P.m.deck.transition) || 'fade', dur: (P.m.deck && P.m.deck.dur) || 600 });
+const slideOf = t => { const s = t.img && (P.m.slides || [])[t.img - 1], u = s && P.urls[s.path]; return u ? { s, u } : null; };
+function sendSlide() {
+  const t = topic(), d = deckOf(), im = slideOf(t); P.verse = false; P.black = false;
+  project(im ? { type: 'image', url: im.u, tr: im.s.tr || d.tr, dur: d.dur } : { type: 'slide', kicker: P.m.title, title: (t.sub || t.title), sub: t.sub ? t.title : '', ...d });
+  const next = P.m.topics.slice(P.i + 1, P.i + 4).map(slideOf).filter(Boolean).map(x => x.u); if (next.length) Screen.preload(next);
+}
 function blockHtml(blocks) {
   let out = '', ul = false;
   for (const b of blocks) {
@@ -235,24 +247,27 @@ function drawPreach(dir) {
   $('#preach').innerHTML = `<div class="bar"><button class="btn ghost sm" id="x">←</button><span class="sp"></span>
    <div class="clock"><small>HORA ATUAL</small><b id="now">--:--</b></div><div class="clock" id="tmr"><small>TEMPO DE MENSAGEM</small><b id="el">00:00</b></div>
    <button class="btn ghost sm" id="pp">${P.run ? '⏸' : '▶'}</button><span class="sp"></span></div>
-  <div class="pbar"><small class="mut">TÓPICO ${P.i + 1} DE ${n}</small><span class="sp"></span>
+  <div class="pbar"><small class="mut">TÓPICO ${P.i + 1} DE ${n}</small><span class="sp"></span><button class="chip" id="tl"><i></i>Telão</button><button class="btn ghost sm" id="bk">${P.black ? 'Mostrar' : 'Preto'}</button>
    <select id="jump">${P.m.topics.map((x, k) => `<option value="${k}" ${k === P.i ? 'selected' : ''}>${k + 1}. ${esc(x.title)}</option>`).join('')}</select></div>
-  <div class="body ${dir || ''}"><h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
+  <div class="body ${dir || ''}">${slideOf(t) ? `<div class="pthumb"><img src="${esc(slideOf(t).u)}" alt=""></div>` : ''}<h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
    <div class="row" style="margin-top:20px"><button class="btn ghost" id="pv" ${P.i ? '' : 'disabled'}>← Anterior</button><button class="btn" id="nx" ${P.i < n - 1 ? '' : 'disabled'}>Próximo →</button></div></div>
   ${v ? `<button class="fab ${P.verse ? 'on' : ''}" id="fab" title="Projetar versículo">📖</button>
   <div id="drawer" class="${P.open ? 'open' : ''}"><small>VERSÍCULO${topic().verse ? '' : ' BASE'} · ${esc(v.ref)}</small><p>${esc(v.text)}</p></div>` : ''}`;
   $('#x').onclick = leave;
+  $('#tl').onclick = connectModal;
+  $('#bk').onclick = () => { if (P.black) sendSlide(); else { project({ type: 'black', tr: 'fade', dur: 400 }); P.black = true; } drawPreach(); };
   $('#pp').onclick = toggle;
   $('#jump').onchange = e => { const k = +e.target.value; const d = k > P.i ? 'next' : 'prev'; P.i = k; drawPreach(d); sendSlide(); };
   $('#pv').onclick = () => step(-1); $('#nx').onclick = () => step(1);
   if (v) { $('#drawer').onclick = () => { P.open = !P.open; $('#drawer').classList.toggle('open', P.open); };
-    $('#fab').onclick = () => { if (P.verse) sendSlide(); else { project({ type: 'verse', ref: v.ref, text: v.text }); P.verse = true; } drawPreach(); }; }
+    $('#fab').onclick = () => { if (P.verse) sendSlide(); else { project({ type: 'verse', ref: v.ref, text: v.text, ...deckOf() }); P.verse = true; } drawPreach(); }; }
   tick();
 }
 function step(d) { const k = P.i + d; if (k < 0 || k >= P.m.topics.length) return; P.i = k; drawPreach(d > 0 ? 'next' : 'prev'); sendSlide(); }
 function toggle() { if (P.run) { P.acc += Date.now() - P.t0; P.run = false; } else { P.t0 = Date.now(); P.run = true; } drawPreach(); }
 function tick() {
   const now = $('#now'); if (!now) return;
+  const tl = $('#tl'); if (tl) tl.classList.toggle('ok', Screen.count > 0);
   const d = new Date(); now.textContent = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const ms = P.acc + (P.run ? Date.now() - P.t0 : 0), goal = P.m.minutes * 60000, pct = ms / goal;
   $('#el').textContent = fmt(ms);
@@ -263,4 +278,4 @@ addEventListener('keydown', e => { if ($('#preach').classList.contains('hide')) 
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'Escape') leave(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-document.body.classList.add('locked'); Cloud.init().then(async u => { if (u) await syncFromCloud(); go('home'); });
+document.body.classList.add('locked'); Cloud.init().then(async u => { if (u) { Screen.connect(); await syncFromCloud(); } go('home'); });

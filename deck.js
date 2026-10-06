@@ -1,0 +1,93 @@
+'use strict';
+/* Slides vindos do PowerPoint: PDF (visual) + PPTX (texto e notas), guardados no Supabase Storage. */
+const TRANS = [['fade', 'Esmaecer'], ['fadeblack', 'Esmaecer pelo preto'], ['blur', 'Desfoque'], ['slideL', 'Deslizar (da direita)'], ['slideR', 'Deslizar (da esquerda)'], ['slideU', 'Deslizar (de baixo)'], ['slideD', 'Deslizar (de cima)'], ['push', 'Empurrar'], ['zoomin', 'Zoom para dentro'], ['zoomout', 'Zoom para fora'], ['kenburns', 'Ken Burns (zoom lento)'], ['wipe', 'Cortina'], ['iris', 'Círculo (íris)'], ['blinds', 'Persiana'], ['flip', 'Virar'], ['cube', 'Cubo 3D'], ['none', 'Instantânea (para etapas)']];
+const transOpts = (sel, withDefault) => (withDefault ? `<option value="">Padrão da mensagem</option>` : '') + TRANS.map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${n}</option>`).join('');
+
+const Deck = {
+  libs: {},
+  load(src) { return this.libs[src] || (this.libs[src] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Falha ao carregar biblioteca')); document.head.appendChild(s); })); },
+  async pdfPages(file, onp) {
+    await this.load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: Math.min(2.5, 1600 / v0.width) });
+      const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      out.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82))); onp && onp(i, pdf.numPages);
+    }
+    return out;
+  },
+  async pptxInfo(file) {
+    await this.load('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const zip = await JSZip.loadAsync(await file.arrayBuffer()), P = new DOMParser();
+    const xml = async p => { const f = zip.file(p); return f ? P.parseFromString(await f.async('string'), 'application/xml') : null; };
+    const paras = el => [...el.getElementsByTagName('a:p')].map(p => [...p.getElementsByTagName('a:t')].map(t => t.textContent).join('')).map(x => x.trim()).filter(Boolean);
+    const pres = await xml('ppt/presentation.xml'), rels = await xml('ppt/_rels/presentation.xml.rels');
+    const map = {}; [...rels.getElementsByTagName('Relationship')].forEach(r => map[r.getAttribute('Id')] = r.getAttribute('Target'));
+    const ids = [...pres.getElementsByTagName('p:sldId')].map(e => e.getAttribute('r:id')), out = [];
+    for (const id of ids) {
+      const target = (map[id] || '').replace(/^\/?(ppt\/)?/, ''), name = target.split('/').pop(), doc = await xml('ppt/' + target); if (!doc) continue;
+      let title = '', body = [];
+      for (const sp of doc.getElementsByTagName('p:sp')) {
+        const ph = sp.getElementsByTagName('p:ph')[0], t = ph && ph.getAttribute('type'), ps = paras(sp);
+        if (t === 'title' || t === 'ctrTitle') title = title || ps.join(' '); else if (t !== 'sldNum' && t !== 'ftr' && t !== 'dt') body.push(...ps);
+      }
+      if (!title && body.length) title = body.shift();
+      let notes = []; const rd = await xml('ppt/slides/_rels/' + name + '.rels');
+      const nr = rd && [...rd.getElementsByTagName('Relationship')].find(r => /notesSlide$/.test(r.getAttribute('Type')));
+      if (nr) { const nd = await xml('ppt/notesSlides/' + nr.getAttribute('Target').split('/').pop()); if (nd) for (const sp of nd.getElementsByTagName('p:sp')) { const ph = sp.getElementsByTagName('p:ph')[0]; if (ph && ph.getAttribute('type') === 'body') notes.push(...paras(sp)); } }
+      out.push({ title, body, notes });
+    }
+    return out;
+  },
+  async upload(m, blobs, onp) {
+    const uid0 = Cloud.user.id, stamp = Date.now(), slides = [];
+    for (let i = 0; i < blobs.length; i++) {
+      const path = `${uid0}/${m.id}/${stamp}-${String(i + 1).padStart(3, '0')}.jpg`;
+      const { error } = await Cloud.client.storage.from('slides').upload(path, blobs[i], { contentType: 'image/jpeg', upsert: true });
+      if (error) throw error; slides.push({ path, tr: '' }); onp && onp(i + 1, blobs.length);
+    }
+    return slides;
+  },
+  async urls(paths) {
+    if (!paths.length || !Cloud.client) return {};
+    const { data, error } = await Cloud.client.storage.from('slides').createSignedUrls(paths, 43200); if (error) throw error;
+    const o = {}; data.forEach(d => { if (d.signedUrl) o[d.path] = d.signedUrl; }); return o;
+  },
+  async prepare(m) { try { return await this.urls((m.slides || []).map(s => s.path)); } catch { return {}; } },
+  async removeFiles(m) { const p = (m.slides || []).map(s => s.path); if (p.length && Cloud.client) await Cloud.client.storage.from('slides').remove(p).catch(() => {}); }
+};
+
+/* painel dentro do editor */
+async function deckPanel(m, host, commit, reload) {
+  const d = m.deck = m.deck || { transition: 'fade', dur: 600 }, urls = await Deck.prepare(m);
+  host.innerHTML = `<div class="card"><b>Slides do PowerPoint</b><p class="mut" style="margin:4px 0 10px">Exporte do PowerPoint como <b>PDF</b> (visual) e envie também o <b>.pptx</b> (texto e notas do apresentador). Cada slide vira um tópico.</p>
+   <div class="row"><div class="sp"><label>PDF</label><input id="fpdf" type="file" accept="application/pdf"></div><div class="sp"><label>PowerPoint (.pptx)</label><input id="fppt" type="file" accept=".pptx"></div></div>
+   <div class="row"><div class="sp"><label>Transição padrão</label><select id="dtr">${transOpts(d.transition)}</select></div><div class="sp"><label>Duração (ms)</label><input id="ddu" type="number" min="100" max="3000" step="100" value="${d.dur}"></div></div>
+   <div class="row" style="margin-top:12px"><button class="btn" id="imp">Importar slides</button><span class="mut" id="ipr"></span></div>
+   <div class="thumbs">${(m.slides || []).map((s, i) => `<div class="th"><img loading="lazy" src="${esc(urls[s.path] || '')}" alt=""><b>${i + 1}</b><select data-i="${i}">${transOpts(s.tr, true)}</select></div>`).join('')}</div></div>`;
+  $('#dtr', host).onchange = e => { d.transition = e.target.value; commit(true); };
+  $('#ddu', host).onchange = e => { d.dur = Math.min(3000, Math.max(100, +e.target.value || 600)); commit(true); };
+  host.querySelectorAll('.th select').forEach(sel => sel.onchange = () => { m.slides[+sel.dataset.i].tr = sel.value; commit(true); });
+  $('#imp', host).onclick = async () => {
+    const fp = $('#fpdf', host).files[0], fx = $('#fppt', host).files[0], pr = $('#ipr', host), btn = $('#imp', host);
+    if (!fp && !fx) return toast('Escolha o PDF e/ou o .pptx.');
+    if (m.topics.length && !(await modal({ title: 'Substituir o esboço?', html: 'Importar vai criar os tópicos a partir dos slides e substituir o esboço atual.', ok: 'Importar', cancel: 'Cancelar', danger: true }))) return;
+    btn.disabled = true;
+    try {
+      commit(true);
+      let info = null, blobs = null;
+      if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
+      if (fp) { blobs = await Deck.pdfPages(fp, (i, n) => pr.textContent = `Convertendo página ${i} de ${n}...`); }
+      if (info && blobs && info.length !== blobs.length) toast(`Atenção: o .pptx tem ${info.length} slides e o PDF ${blobs.length} páginas.`);
+      if (blobs) { await Deck.removeFiles(m); m.slides = await Deck.upload(m, blobs, (i, n) => pr.textContent = `Enviando ${i} de ${n}...`); }
+      const n = Math.max(info ? info.length : 0, blobs ? blobs.length : 0);
+      m.topics = Array.from({ length: n }, (_, i) => {
+        const x = info && info[i], paragraphs = x ? (x.notes.length ? x.notes : x.body) : [];
+        return { title: (x && x.title) || `Slide ${i + 1}`, sub: '', verse: null, img: blobs ? i + 1 : 0, blocks: paragraphs.map(t => ({ type: x.notes.length ? 'p' : 'li', text: t })) };
+      });
+      save(m); toast('Slides importados.', 'ok'); reload();
+    } catch (e) { toast('Erro na importação: ' + (e.message || e)); btn.disabled = false; pr.textContent = ''; }
+  };
+}
