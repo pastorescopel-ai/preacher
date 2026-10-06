@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '2026.10.05-6';
+const APP_VERSION = '2026.10.05-7';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();

@@ -142,3 +142,5 @@ body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .film button.cur{border-color:var(--y);transform:translateY(-2px)}
 .film button:active:not(:disabled){transform:scale(.94)}
 .pthumb{display:none}
+
+#projetor img{image-rendering:auto}
