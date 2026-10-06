@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preacher · Telão</title><link rel="icon" href="icons/icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:"Cormorant Garamond",Georgia,serif;overflow:hidden}
+#s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6vw;
+ background:radial-gradient(ellipse 70% 14% at 50% 62%,rgba(80,150,255,.55),transparent 70%),linear-gradient(#050816,#0a1230 60%,#02040c)}
+#s.black{background:#000}
+.k{font:600 1.6vw system-ui;letter-spacing:.4em;text-transform:uppercase;opacity:.7;margin-bottom:2vw}
+.t{font-size:8vw;font-weight:700;line-height:1;text-transform:uppercase;margin:0}
+.st{font:italic 600 2.4vw Georgia;opacity:.8;margin-top:2vw}
+.ref{font:700 1.8vw system-ui;letter-spacing:.2em;color:#ffd60a;margin-bottom:3vw}
+.v{font-size:4vw;line-height:1.35;max-width:80vw}
+#fs{position:fixed;top:12px;right:12px;opacity:.5;padding:8px 14px;border-radius:10px;border:0;cursor:pointer}
+#fs.gone{display:none}
+</style></head><body>
+<div id="s" class="black"></div>
+<button id="fs">Tela cheia</button>
+<div id="lg" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#050816;font:16px system-ui"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="cloud.js"></script>
+<script src="projetor.js"></script>
+</body></html>

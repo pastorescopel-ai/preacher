@@ -1,0 +1,2 @@
+// Chave publicável do Supabase (pública por desenho; a segurança vem das regras RLS do banco).
+window.PREACHER_CFG = { url: 'https://xanmmoisqeboewwbxwzn.supabase.co', key: 'sb_publishable_-lHQnDkasL1rL_fpRfwQ7Q_FlnZY1YP' };

@@ -1,0 +1,9 @@
+{
+  "name": "Preacher",
+  "short_name": "Preacher",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070b1f",
+  "theme_color": "#070b1f",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

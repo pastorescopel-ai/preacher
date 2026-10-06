@@ -1,0 +1,30 @@
+'use strict';
+const Cloud = (() => {
+  const cfg = window.PREACHER_CFG;
+  const sb = window.supabase && cfg ? window.supabase.createClient(cfg.url, cfg.key) : null;
+  let user = null;
+  const toRow = m => ({ id: m.id, title: m.title, theme: m.theme || '', minutes: m.minutes, folder: m.folder || '', fav: !!m.fav, base_ref: m.baseRef || '', base_text: m.baseText || '', topics: m.topics, updated_at: new Date().toISOString() });
+  const fromRow = r => ({ id: r.id, title: r.title, theme: r.theme, minutes: r.minutes, folder: r.folder, fav: r.fav, baseRef: r.base_ref, baseText: r.base_text, topics: r.topics });
+  const must = ({ error, data }) => { if (error) throw error; return data; };
+  const api = {
+    available: !!sb, onauth: null,
+    get on() { return !!user; }, get user() { return user; },
+    async init() {
+      if (!sb) return null;
+      const { data } = await sb.auth.getSession(); user = data.session?.user || null;
+      sb.auth.onAuthStateChange((_e, s) => { user = s?.user || null; api.onauth && api.onauth(user); });
+      return user;
+    },
+    signIn: (email, password) => sb.auth.signInWithPassword({ email, password }),
+    signUp: (email, password) => sb.auth.signUp({ email, password }),
+    signOut: () => sb.auth.signOut(),
+    async list() { return must(await sb.from('messages').select('*').order('updated_at', { ascending: false })).map(fromRow); },
+    async upsert(m) { must(await sb.from('messages').upsert(toRow(m))); },
+    async upsertMany(ms) { if (ms.length) must(await sb.from('messages').upsert(ms.map(toRow))); },
+    async remove(id) { must(await sb.from('messages').delete().eq('id', id)); },
+    async push(state) { if (user) await sb.from('live_state').upsert({ user_id: user.id, state, updated_at: new Date().toISOString() }); },
+    async getLive() { const r = await sb.from('live_state').select('state').maybeSingle(); return r.data?.state || null; },
+    watch(cb) { return sb.channel('live-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: '*', schema: 'public', table: 'live_state' }, p => p.new && cb(p.new.state)).subscribe(); }
+  };
+  return api;
+})();
