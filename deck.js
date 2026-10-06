@@ -26,7 +26,8 @@ const Deck = {
     const paras = el => [...el.getElementsByTagName('a:p')].map(p => [...p.getElementsByTagName('a:t')].map(t => t.textContent).join('')).map(x => x.trim()).filter(Boolean);
     const pres = await xml('ppt/presentation.xml'), rels = await xml('ppt/_rels/presentation.xml.rels');
     const map = {}; [...rels.getElementsByTagName('Relationship')].forEach(r => map[r.getAttribute('Id')] = r.getAttribute('Target'));
-    const ids = [...pres.getElementsByTagName('p:sldId')].map(e => e.getAttribute('r:id')), out = [];
+    const ids = [...pres.getElementsByTagName('p:sldId')].map(e => e.getAttribute('r:id')), out = [], sz = pres.getElementsByTagName('p:sldSz')[0];
+    out.size = sz ? { cx: +sz.getAttribute('cx'), cy: +sz.getAttribute('cy') } : null;
     for (const id of ids) {
       const target = (map[id] || '').replace(/^\/?(ppt\/)?/, ''), name = target.split('/').pop(), doc = await xml('ppt/' + target); if (!doc) continue;
       let title = '', body = [];
@@ -41,6 +42,25 @@ const Deck = {
       out.push({ title, body, notes });
     }
     return out;
+  },
+  // desenha os slides direto do .pptx (aproximado): usado quando não há PDF nem imagens
+  async pptxRender(file, info, onp) {
+    await this.load('https://cdn.jsdelivr.net/npm/pptx-preview@1.0.5/dist/pptx-preview.umd.js');
+    await this.load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    const W = 1280, H = Math.round(W * (info && info.size ? info.size.cy / info.size.cx : 9 / 16));
+    const host = document.createElement('div'); host.style.cssText = `position:fixed;left:-20000px;top:0;width:${W}px;pointer-events:none`; document.body.appendChild(host);
+    try {
+      await pptxPreview.init(host, { width: W, height: H, mode: 'list' }).preview(await file.arrayBuffer());
+      await Promise.all([...host.querySelectorAll('img')].map(i => (i.decode ? i.decode().catch(() => {}) : 0)));
+      await new Promise(r => setTimeout(r, 500));
+      const ws = [...host.querySelectorAll('.pptx-preview-slide-wrapper')], out = [];
+      for (let i = 0; i < ws.length; i++) {
+        const c = await html2canvas(ws[i], { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        out.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.93))); onp && onp(i + 1, ws.length);
+        await new Promise(r => setTimeout(r));
+      }
+      return out;
+    } finally { host.remove(); }
   },
   async upload(m, blobs, onp) {
     const uid0 = Cloud.user.id, stamp = Date.now(), slides = [];
@@ -72,6 +92,7 @@ const Deck = {
     if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
     if (imgs && imgs.length) direct = [...imgs].sort(natural);
     else if (fp) blobs = await Deck.pdfPages(fp, (i, n) => pr.textContent = `Convertendo página ${i} de ${n}...`);
+    else if (fx) { blobs = await Deck.pptxRender(fx, info, (i, n) => pr.textContent = `Desenhando slide ${i} de ${n}...`); if (blobs.length) toast('Slides desenhados a partir do .pptx. Para ficar 100% idêntico, envie também o PDF ou as imagens.', 'ok'); }
     const count = direct ? direct.length : blobs ? blobs.length : 0;
     if (info && count && info.length !== count) toast(`Atenção: o .pptx tem ${info.length} slides e as imagens/PDF têm ${count}.`);
     if (count) await Deck.removeFiles(m);
@@ -95,7 +116,7 @@ async function deckPanel(m, host, commit, reload) {
   const remap = fn => { m.topics.forEach(t => { if (t.img) { const k = fn(t.img - 1); t.img = k >= 0 ? k + 1 : 0; } }); };
   const finish = () => { save(m); reload(); };
   host.innerHTML = `${m.slides.length ? '<div class="card hero"><div class="row"><div class="sp"><b>Pronto para apresentar</b><div class="mut">' + m.slides.length + ' slides · ' + m.topics.length + ' tópicos. Conecte o telão e toque em Apresentar.</div></div><button class="btn ghost" id="hc">Telão</button><button class="btn" id="ha">▶ Apresentar</button></div></div>' : ''}<div class="card"><b>Importar do PowerPoint</b><p class="mut" style="margin:4px 0 6px"><b>Para o slide ficar idêntico ao original</b> (imagens, fontes, cores), use uma destas opções:</p>
-   <p class="mut" style="margin:0 0 6px;font-size:13px">• <b>Imagens (melhor qualidade):</b> PowerPoint, <i>Arquivo, Exportar, Alterar tipo de arquivo, PNG, Todos os slides</i>. Envie todas as imagens da pasta.<br>• <b>PDF:</b> <i>Arquivo, Exportar, PDF</i>, em <i>Padrão (publicação online e impressão)</i>, não em "tamanho mínimo".<br>• Envie também o <b>.pptx</b> para trazer o texto e as notas do apresentador.</p>
+   <p class="mut" style="margin:0 0 6px;font-size:13px">• <b>Imagens (melhor qualidade):</b> PowerPoint, <i>Arquivo, Exportar, Alterar tipo de arquivo, PNG, Todos os slides</i>. Envie todas as imagens da pasta.<br>• <b>PDF:</b> <i>Arquivo, Exportar, PDF</i>, em <i>Padrão (publicação online e impressão)</i>, não em "tamanho mínimo".<br>• <b>Só o .pptx:</b> o app desenha os slides a partir do arquivo (fica bem parecido, mas fontes que o aparelho não tem são trocadas).<br>• Envie o <b>.pptx</b> junto com as imagens ou o PDF para trazer também o texto e as notas.</p>
    <label>Imagens dos slides (PNG/JPG, várias)</label><input id="fimg" type="file" accept="image/*" multiple>
    <div class="row"><div class="sp"><label>ou PDF</label><input id="fpdf" type="file" accept="application/pdf"></div><div class="sp"><label>PowerPoint (.pptx)</label><input id="fppt" type="file" accept=".pptx"></div></div>
    <div class="row" style="margin-top:12px"><button class="btn" id="imp">Importar slides</button><span class="mut" id="ipr"></span></div></div>
@@ -117,7 +138,6 @@ async function deckPanel(m, host, commit, reload) {
   $('#imp', host).onclick = async () => {
     const fp = $('#fpdf', host).files[0], fx = $('#fppt', host).files[0], im = [...$('#fimg', host).files], pr = $('#ipr', host), btn = $('#imp', host);
     if (!fp && !fx && !im.length) return toast('Escolha as imagens, o PDF e/ou o .pptx.');
-    if (fx && !fp && !im.length && !(await modal({ title: 'Sem imagens dos slides', html: 'Só com o .pptx os slides ficam apenas com texto, sem o visual. Para ficarem idênticos ao PowerPoint, envie também o PDF ou as imagens PNG. Continuar assim mesmo?', ok: 'Continuar', cancel: 'Voltar' }))) return;
     if (m.topics.length && !(await modal({ title: 'Substituir o esboço?', html: 'Importar vai criar os tópicos a partir dos slides e substituir o esboço atual.', ok: 'Importar', cancel: 'Cancelar', danger: true }))) return;
     btn.disabled = true;
     try {
@@ -134,7 +154,7 @@ function importNew() {
   b.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>Importar do PowerPoint</h3>
    <p class="mut" style="margin:0 0 6px">Crie uma palestra nova a partir dos slides. No PowerPoint: <i>Arquivo, Exportar, PDF</i>.</p>
    <label>Título (opcional)</label><input id="nt" placeholder="usa o título do primeiro slide">
-   <p class="mut" style="margin:6px 0;font-size:13px">Melhor fidelidade: no PowerPoint, <i>Arquivo, Exportar, Alterar tipo de arquivo, PNG, Todos os slides</i> e envie as imagens. Ou use o PDF (em <i>Padrão</i>, não "tamanho mínimo").</p>
+   <p class="mut" style="margin:6px 0;font-size:13px">Melhor fidelidade: no PowerPoint, <i>Arquivo, Exportar, Alterar tipo de arquivo, PNG, Todos os slides</i> e envie as imagens. Ou use o PDF (em <i>Padrão</i>, não "tamanho mínimo"). Só o <b>.pptx</b> também funciona: o app desenha os slides (fica bem parecido; fontes que o aparelho não tem são trocadas).</p>
    <label>1. Imagens dos slides (PNG/JPG, várias)</label><input id="ni2" type="file" accept="image/*" multiple>
    <label>ou PDF</label><input id="np" type="file" accept="application/pdf">
    <label>2. PowerPoint .pptx (texto e notas)</label><input id="nx" type="file" accept=".pptx">
@@ -145,7 +165,6 @@ function importNew() {
   b.querySelector('#ni').onclick = async () => {
     const fp = b.querySelector('#np').files[0], fx = b.querySelector('#nx').files[0], im = [...b.querySelector('#ni2').files], pr = b.querySelector('#npr'), btn = b.querySelector('#ni');
     if (!fp && !fx && !im.length) { pr.textContent = 'Escolha as imagens, o PDF e/ou o .pptx.'; return; }
-    if (fx && !fp && !im.length && !b.dataset.warned) { b.dataset.warned = '1'; pr.textContent = 'Só com o .pptx os slides ficam apenas com texto. Para ficarem idênticos, envie também o PDF ou as imagens. Toque em Importar de novo para continuar assim.'; return; }
     btn.disabled = true; b.querySelector('#nc').disabled = true;
     const m = { id: uid(), title: b.querySelector('#nt').value.trim() || 'Nova palestra', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [], slides: [], deck: { transition: 'fade', dur: 600 } };
     try {

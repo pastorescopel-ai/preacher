@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '2026.10.05-7';
+const APP_VERSION = '2026.10.05-8';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -60,7 +60,7 @@ slide: Conhecê-lo de verdade
 }];
 let msgs = [];
 const save = m => { LS.set('preacher_msgs', msgs); if (m && Cloud.on) Cloud.upsert(m).catch(e => toast('Erro ao salvar na nuvem: ' + e.message)); };
-function toast(t, kind) { const d = document.createElement('div'); d.className = 'toast ' + (kind || ''); d.textContent = t; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
+function toast(t, kind) { const d = document.createElement('div'); d.className = 'toast ' + (kind || ''); d.textContent = t; d.style.bottom = (88 + document.querySelectorAll('.toast').length * 66) + 'px'; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
 function modal({ title, html = '', ok = 'OK', cancel = null, danger = false }) {
   return new Promise(res => {
     const b = document.createElement('div'); b.className = 'mback';
