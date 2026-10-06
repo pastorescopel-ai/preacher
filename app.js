@@ -58,7 +58,16 @@ slide: Conhecê-lo de verdade
 }];
 let msgs = LS.get('preacher_msgs', null) || (LS.set('preacher_msgs', SEED), SEED);
 const save = m => { LS.set('preacher_msgs', msgs); if (m && Cloud.on) Cloud.upsert(m).catch(e => toast('Erro ao salvar na nuvem: ' + e.message)); };
-function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:88px;background:#ef4444;padding:12px;border-radius:12px;z-index:50'; document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
+function modal({ title, html = '', ok = 'OK', cancel = null, danger = false }) {
+  return new Promise(res => {
+    const b = document.createElement('div'); b.className = 'mback';
+    b.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><div class="mut">${html}</div><div class="row">${cancel ? `<button class="btn ghost" data-r="0">${esc(cancel)}</button>` : ''}<button class="btn ${danger ? 'danger' : ''}" data-r="1">${esc(ok)}</button></div></div>`;
+    const close = v => { b.classList.add('out'); setTimeout(() => b.remove(), 260); res(v); };
+    b.onclick = e => { if (e.target === b) close(false); const r = e.target.closest('[data-r]'); if (r) close(r.dataset.r === '1'); };
+    document.body.appendChild(b); b.querySelector('[data-r="1"]').focus();
+  });
+}
 let syncing = null;
 function syncFromCloud() { return syncing || (syncing = doSync().finally(() => { syncing = null; })); }
 async function doSync() {
@@ -77,7 +86,7 @@ function project(payload) { LS.set('preacher_proj', payload); bc && bc.postMessa
 /* ---------- telas ---------- */
 let view = 'home';
 const app = $('#app');
-function go(v, arg) { view = v; render(arg); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v)); scrollTo(0, 0); }
+function go(v, arg) { view = v; render(arg); app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v)); scrollTo(0, 0); }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.go));
 
 function render(arg) {
@@ -125,7 +134,7 @@ function edit(id) {
   const commit = () => { Object.assign(m, { title: $('#t').value || 'Sem título', theme: $('#th').value, minutes: +$('#mi').value || 30, folder: $('#fo').value, baseRef: $('#br').value, baseText: $('#bt').value, topics: parseOutline($('#ou').value) }); save(m); };
   $('#ok').onclick = () => { commit(); go('msgs'); };
   $('#pr').onclick = () => { commit(); preach(m.id); };
-  $('#del').onclick = () => { if (confirm('Excluir esta mensagem?')) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) Cloud.remove(m.id).catch(e => toast(e.message)); go('msgs'); } };
+  $('#del').onclick = async () => { if (await modal({ title: 'Excluir mensagem?', html: `"${esc(m.title)}" será apagada de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true })) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) Cloud.remove(m.id).catch(e => toast(e.message)); go('msgs'); } };
 }
 function projScreen() {
   const url = new URL('projetor.html', location.href).href;
@@ -138,16 +147,47 @@ function projScreen() {
   $('#bl').onclick = () => project({ type: 'black' });
 }
 
-function conta(msg) {
+const PW = p => { let n = 0; if (p.length >= 8) n++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) n++; if (/\d/.test(p)) n++; if (/[^A-Za-z0-9]/.test(p) || p.length >= 14) n++; return n; };
+async function conta(msg, mode = 'in') {
   if (!Cloud.available) { app.innerHTML = '<h1>Conta</h1><p class="mut">Nuvem indisponível (sem internet ao carregar a biblioteca). Recarregue com internet.</p>'; return; }
-  if (Cloud.on) { app.innerHTML = `<h1>Conta</h1><div class="card"><b>${esc(Cloud.user.email)}</b><p class="mut">Sincronizado com a nuvem. Suas mensagens aparecem em qualquer aparelho em que você entrar.</p><button class="btn ghost" id="out">Sair</button></div>`;
-    $('#out').onclick = async () => { await Cloud.signOut(); conta(); }; return; }
-  app.innerHTML = `<h1>Conta</h1><p class="mut">${esc(msg || 'Entre para guardar tudo na nuvem e usar o telão em outro aparelho.')}</p>
-  <label>E-mail</label><input id="em" type="email" autocomplete="email"><label>Senha (mínimo 6)</label><input id="pw" type="password" autocomplete="current-password">
-  <div class="row" style="margin-top:12px"><button class="btn" id="in">Entrar</button><button class="btn ghost" id="up">Criar conta</button></div>`;
-  const val = () => [$('#em').value.trim(), $('#pw').value];
-  $('#in').onclick = async () => { const { error } = await Cloud.signIn(...val()); if (error) conta(error.message); };
-  $('#up').onclick = async () => { const { data, error } = await Cloud.signUp(...val()); if (error) return conta(error.message); if (!data.session) conta('Conta criada. Confirme pelo e-mail que enviamos e depois toque em Entrar.'); };
+  if (Cloud.on) {
+    const p = (await Cloud.profile().catch(() => null)) || {};
+    app.innerHTML = `<h1>Conta</h1><div class="card"><b>${esc(p.full_name || Cloud.user.email)}</b><p class="mut">${esc(Cloud.user.email)}${p.role ? ' · ' + esc(p.role) : ''}${p.church ? '<br>' + esc(p.church) : ''}${p.city ? ' · ' + esc(p.city) : ''}</p>
+    <p class="mut">Sincronizado com a nuvem. Suas mensagens aparecem em qualquer aparelho em que você entrar.</p><button class="btn ghost" id="out">Sair</button></div>`;
+    $('#out').onclick = async () => { await Cloud.signOut(); conta(); }; return;
+  }
+  const up = mode === 'up';
+  app.innerHTML = `<h1>Conta</h1><div class="tabs"><button data-m="in" class="${up ? '' : 'on'}">Entrar</button><button data-m="up" class="${up ? 'on' : ''}">Criar conta</button></div>
+  <p class="mut" id="msg">${esc(msg || (up ? 'Seus dados ficam protegidos e só você acessa suas mensagens.' : 'Entre para guardar tudo na nuvem e usar o telão em outro aparelho.'))}</p>
+  <form id="fm" autocomplete="on"><div class="fld ${up ? '' : 'closed'}" style="max-height:${up ? 520 : 0}px"><label>Nome completo</label><input id="nm" autocomplete="name">
+   <div class="row"><div class="sp"><label>Igreja</label><input id="ch"></div><div class="sp"><label>Função</label><input id="rl" placeholder="pastor, ancião, diácono..."></div></div>
+   <div class="row"><div class="sp"><label>Cidade</label><input id="ci"></div><div class="sp"><label>Telefone (opcional)</label><input id="ph" type="tel" autocomplete="tel"></div></div></div>
+  <label>E-mail</label><input id="em" type="email" autocomplete="email" required>
+  <label>Senha${up ? ' (mín. 8, com letras e números)' : ''}</label><input id="pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required>
+  <div class="fld ${up ? '' : 'closed'}" style="max-height:${up ? 220 : 0}px"><div class="meter"><i id="mt"></i></div><label>Repetir senha</label><input id="pw2" type="password" autocomplete="new-password">
+   <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input id="tm" type="checkbox" style="width:auto"> Uso pessoal e responsável; não compartilharei minha conta.</label></div>
+  <input id="hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true">
+  <div id="ts" style="margin-top:12px"></div>
+  <div class="row" style="margin-top:14px"><button class="btn" id="go">${up ? 'Criar conta' : 'Entrar'}</button></div></form>`;
+  app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => conta('', b.dataset.m));
+  const cap = Cloud.captcha($('#ts'));
+  if (up) $('#pw').oninput = e => { const n = PW(e.target.value); const m = $('#mt'); m.style.width = n * 25 + '%'; m.style.background = ['#ef4444', '#ef4444', '#fb923c', '#ffd60a', '#34d399'][n]; };
+  const fail = t => { $('#msg').textContent = t; $('#msg').style.color = 'var(--r)'; cap.reset(); };
+  $('#fm').onsubmit = async ev => {
+    ev.preventDefault(); if ($('#hp').value) return;
+    const em = $('#em').value.trim(), pw = $('#pw').value;
+    if (cap.on && !cap.token) return fail('Conclua a verificação de segurança.');
+    const btn = $('#go'); btn.disabled = true;
+    if (!up) { const { error } = await Cloud.signIn(em, pw, cap.token); if (error) { btn.disabled = false; fail(error.message); } return; }
+    if (!$('#nm').value.trim()) { btn.disabled = false; return fail('Informe seu nome completo.'); }
+    if (PW(pw) < 3 || pw.length < 8) { btn.disabled = false; return fail('Senha fraca: use 8 ou mais caracteres, com letras e números.'); }
+    if (pw !== $('#pw2').value) { btn.disabled = false; return fail('As senhas não são iguais.'); }
+    if (!$('#tm').checked) { btn.disabled = false; return fail('Confirme o termo de uso.'); }
+    const data = { full_name: $('#nm').value.trim(), church: $('#ch').value.trim(), role: $('#rl').value.trim(), city: $('#ci').value.trim(), phone: $('#ph').value.trim() };
+    const { data: r, error } = await Cloud.signUp(em, pw, data, cap.token); btn.disabled = false;
+    if (error) return fail(error.message);
+    if (!r.session) { await modal({ title: 'Confirme seu e-mail', html: 'Enviamos um link de confirmação. Depois de confirmar, volte e toque em Entrar.' }); conta('', 'in'); }
+  };
 }
 Cloud.onauth = async u => { if (u) await syncFromCloud(); go(view === 'conta' || u ? (view === 'conta' ? 'home' : view) : view); };
 
@@ -157,14 +197,14 @@ const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s 
 function preach(id) {
   const m = find(id); if (!m) return;
   Object.assign(P, { m, i: 0, run: false, acc: 0, verse: false, open: false });
-  if (!m.topics.length) { alert('Esta mensagem ainda não tem tópicos. Escreva o esboço primeiro.'); return go('edit', id); }
-  $('#preach').classList.remove('hide'); document.body.style.overflow = 'hidden';
+  if (!m.topics.length) { modal({ title: 'Sem tópicos', html: 'Esta mensagem ainda não tem tópicos. Escreva o esboço primeiro.' }); return go('edit', id); }
+  const pv = $('#preach'); pv.classList.remove('hide', 'leave'); pv.classList.add('enter'); document.body.style.overflow = 'hidden';
   navigator.wakeLock?.request('screen').then(w => P.wake = w).catch(() => {});
   drawPreach(); sendSlide();
   clearInterval(P.tick); P.tick = setInterval(tick, 250);
 }
 function leave() {
-  clearInterval(P.tick); P.wake?.release?.(); $('#preach').classList.add('hide'); document.body.style.overflow = ''; project({ type: 'black' });
+  clearInterval(P.tick); P.wake?.release?.(); const pv = $('#preach'); pv.classList.remove('enter'); pv.classList.add('leave'); setTimeout(() => { pv.classList.add('hide'); pv.classList.remove('leave'); }, 300); document.body.style.overflow = ''; project({ type: 'black' });
 }
 const topic = () => P.m.topics[P.i];
 const verseOf = () => topic().verse || (P.m.baseRef ? { ref: P.m.baseRef, text: P.m.baseText } : null);
@@ -180,26 +220,26 @@ function blockHtml(blocks) {
   }
   return out + (ul ? '</ul>' : '');
 }
-function drawPreach() {
+function drawPreach(dir) {
   const t = topic(), v = verseOf(), n = P.m.topics.length;
   $('#preach').innerHTML = `<div class="bar"><button class="btn ghost sm" id="x">←</button><span class="sp"></span>
    <div class="clock"><small>HORA ATUAL</small><b id="now">--:--</b></div><div class="clock" id="tmr"><small>TEMPO DE MENSAGEM</small><b id="el">00:00</b></div>
    <button class="btn ghost sm" id="pp">${P.run ? '⏸' : '▶'}</button><span class="sp"></span></div>
   <div class="pbar"><small class="mut">TÓPICO ${P.i + 1} DE ${n}</small><span class="sp"></span>
    <select id="jump">${P.m.topics.map((x, k) => `<option value="${k}" ${k === P.i ? 'selected' : ''}>${k + 1}. ${esc(x.title)}</option>`).join('')}</select></div>
-  <div class="body"><h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
+  <div class="body ${dir || ''}"><h1>${esc(P.m.title)}</h1><h2>${P.i + 1}. ${esc(t.title)}</h2>${blockHtml(t.blocks)}
    <div class="row" style="margin-top:20px"><button class="btn ghost" id="pv" ${P.i ? '' : 'disabled'}>← Anterior</button><button class="btn" id="nx" ${P.i < n - 1 ? '' : 'disabled'}>Próximo →</button></div></div>
   ${v ? `<button class="fab ${P.verse ? 'on' : ''}" id="fab" title="Projetar versículo">📖</button>
   <div id="drawer" class="${P.open ? 'open' : ''}"><small>VERSÍCULO${topic().verse ? '' : ' BASE'} · ${esc(v.ref)}</small><p>${esc(v.text)}</p></div>` : ''}`;
   $('#x').onclick = leave;
   $('#pp').onclick = toggle;
-  $('#jump').onchange = e => { P.i = +e.target.value; drawPreach(); sendSlide(); };
+  $('#jump').onchange = e => { const k = +e.target.value; const d = k > P.i ? 'next' : 'prev'; P.i = k; drawPreach(d); sendSlide(); };
   $('#pv').onclick = () => step(-1); $('#nx').onclick = () => step(1);
   if (v) { $('#drawer').onclick = () => { P.open = !P.open; $('#drawer').classList.toggle('open', P.open); };
     $('#fab').onclick = () => { if (P.verse) sendSlide(); else { project({ type: 'verse', ref: v.ref, text: v.text }); P.verse = true; } drawPreach(); }; }
   tick();
 }
-function step(d) { const k = P.i + d; if (k < 0 || k >= P.m.topics.length) return; P.i = k; drawPreach(); sendSlide(); $('.body')?.scrollTo(0, 0); }
+function step(d) { const k = P.i + d; if (k < 0 || k >= P.m.topics.length) return; P.i = k; drawPreach(d > 0 ? 'next' : 'prev'); sendSlide(); }
 function toggle() { if (P.run) { P.acc += Date.now() - P.t0; P.run = false; } else { P.t0 = Date.now(); P.run = true; } drawPreach(); }
 function tick() {
   const now = $('#now'); if (!now) return;

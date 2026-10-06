@@ -49,3 +49,59 @@ nav button.on{color:var(--y);font-weight:800}
 .fab.on{outline:4px solid #fff}
 .pbar{display:flex;gap:8px;padding:8px 14px;align-items:center}
 .pbar select{max-width:50%}
+
+/* ---------- movimento ---------- */
+@keyframes viewIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes slideUp{from{transform:translateY(100%);opacity:.4}to{transform:none;opacity:1}}
+@keyframes slideDown{to{transform:translateY(100%);opacity:0}}
+@keyframes toastIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes pulseR{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.6)}50%{box-shadow:0 0 0 12px rgba(239,68,68,0)}}
+@keyframes pulseY{0%,100%{box-shadow:0 0 0 0 rgba(255,214,10,.55)}50%{box-shadow:0 0 0 14px rgba(255,214,10,0)}}
+@keyframes topicNext{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes topicPrev{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
+#app.anim>*{animation:viewIn .42s cubic-bezier(.2,.8,.2,1) both}
+#app.anim>*:nth-child(2){animation-delay:.05s}#app.anim>*:nth-child(3){animation-delay:.1s}
+#app.anim>*:nth-child(4){animation-delay:.15s}#app.anim>*:nth-child(n+5){animation-delay:.2s}
+.grid .msg{animation:viewIn .45s cubic-bezier(.2,.8,.2,1) both}
+.grid .msg:nth-child(2){animation-delay:.05s}.grid .msg:nth-child(3){animation-delay:.1s}.grid .msg:nth-child(4){animation-delay:.15s}.grid .msg:nth-child(n+5){animation-delay:.2s}
+button{transition:transform .15s ease,filter .2s ease,background-color .25s ease,box-shadow .25s ease,color .25s ease}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:active:not(:disabled){transform:scale(.94)}
+button:disabled{opacity:.4;cursor:default}
+.btn:hover:not(:disabled){box-shadow:0 6px 18px rgba(255,214,10,.28)}
+.msg,.card{transition:transform .25s ease,box-shadow .25s ease}
+.msg:hover{transform:translateY(-4px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+input,textarea,select{transition:border-color .2s ease,box-shadow .2s ease}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--y);box-shadow:0 0 0 3px rgba(255,214,10,.2)}
+nav button{position:relative}
+nav button::after{content:"";position:absolute;left:25%;right:25%;top:-1px;height:3px;border-radius:3px;background:var(--y);transform:scaleX(0);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+nav button.on::after{transform:scaleX(1)}
+nav button.on{transform:translateY(-2px)}
+#preach.enter{animation:slideUp .4s cubic-bezier(.2,.8,.2,1)}
+#preach.leave{animation:slideDown .3s ease forwards}
+.body.next{animation:topicNext .35s cubic-bezier(.2,.8,.2,1)}
+.body.prev{animation:topicPrev .35s cubic-bezier(.2,.8,.2,1)}
+#drawer{transition:transform .3s ease}
+#drawer p{transition:max-height .35s ease,font-size .3s ease}
+.fab{transition:transform .2s ease,outline-color .2s,background-color .25s}
+.fab.on{animation:pulseY 1.6s infinite}
+#tmr.red{animation:pulseR 1.2s infinite}
+.clock b{transition:color .6s ease}
+.toast{position:fixed;left:16px;right:16px;bottom:88px;background:var(--r);padding:12px 16px;border-radius:14px;z-index:50;animation:toastIn .35s ease;transition:opacity .3s,transform .3s}
+.toast.out{opacity:0;transform:translateY(16px)}
+.mback{position:fixed;inset:0;background:rgba(3,5,16,.72);backdrop-filter:blur(4px);z-index:40;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .25s ease;transition:opacity .25s}
+.mback.out{opacity:0}
+.modal{background:var(--card);border-radius:22px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:popIn .35s cubic-bezier(.2,.8,.2,1);transition:transform .25s,opacity .25s}
+.mback.out .modal{transform:scale(.94) translateY(12px);opacity:0}
+.modal h3{margin-bottom:8px}.modal .row{margin-top:16px;justify-content:flex-end}
+.btn.danger{background:var(--r);color:#fff}
+.fld{overflow:hidden;transition:max-height .4s ease,opacity .3s ease}
+.fld.closed{max-height:0;opacity:0}
+.meter{height:6px;border-radius:6px;background:var(--card2);margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--r);transition:width .3s ease,background-color .3s}
+.tabs{display:flex;gap:6px;background:var(--card);padding:5px;border-radius:14px;margin:12px 0;position:relative}
+.tabs button{flex:1;background:none;color:var(--mut);padding:10px;border-radius:10px;font-weight:700}
+.tabs button.on{background:var(--y);color:#111}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}

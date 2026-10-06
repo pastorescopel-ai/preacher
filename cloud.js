@@ -15,8 +15,17 @@ const Cloud = (() => {
       sb.auth.onAuthStateChange((_e, s) => { user = s?.user || null; api.onauth && api.onauth(user); });
       return user;
     },
-    signIn: (email, password) => sb.auth.signInWithPassword({ email, password }),
-    signUp: (email, password) => sb.auth.signUp({ email, password }),
+    signIn: (email, password, captchaToken) => sb.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : undefined }),
+    signUp: (email, password, data, captchaToken) => sb.auth.signUp({ email, password, options: { data, ...(captchaToken ? { captchaToken } : {}) } }),
+    async profile() { const r = await sb.from('profiles').select('*').maybeSingle(); return r.data; },
+    // Cloudflare Turnstile (ligado só quando config.turnstile tem a site key)
+    captcha(el) {
+      const key = cfg && cfg.turnstile; const h = { token: null, on: !!key, reset() { this.token = null; window.turnstile && this.id != null && window.turnstile.reset(this.id); } };
+      if (!key || !el) return h;
+      const mount = () => { h.id = window.turnstile.render(el, { sitekey: key, theme: 'dark', callback: t => { h.token = t; }, 'expired-callback': () => { h.token = null; } }); };
+      if (window.turnstile) mount(); else { const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true; s.onload = mount; document.head.appendChild(s); }
+      return h;
+    },
     signOut: () => sb.auth.signOut(),
     async list() { return must(await sb.from('messages').select('*').order('updated_at', { ascending: false })).map(fromRow); },
     async upsert(m) { must(await sb.from('messages').upsert(toRow(m))); },

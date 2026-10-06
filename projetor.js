@@ -19,8 +19,9 @@ function login(msg) {
   lg.style.display = 'flex';
   lg.innerHTML = `<form id="f" style="display:grid;gap:10px;width:min(340px,86vw)"><b style="color:#ffd60a;font-size:20px">Preacher · Telão</b><small style="color:#9aa3c7">${msg || 'Entre com a mesma conta do tablet.'}</small>
   <input id="e" type="email" placeholder="e-mail" required style="padding:12px;border-radius:10px;border:0"><input id="p" type="password" placeholder="senha" required style="padding:12px;border-radius:10px;border:0">
-  <button style="padding:12px;border-radius:10px;border:0;background:#ffd60a;font-weight:800;cursor:pointer">Entrar</button></form>`;
-  document.getElementById('f').onsubmit = async ev => { ev.preventDefault(); const { error } = await Cloud.signIn(document.getElementById('e').value, document.getElementById('p').value); if (error) login(error.message); };
+  <div id="ts"></div><button style="padding:12px;border-radius:10px;border:0;background:#ffd60a;font-weight:800;cursor:pointer">Entrar</button></form>`;
+  const cap = Cloud.captcha(document.getElementById('ts'));
+  document.getElementById('f').onsubmit = async ev => { ev.preventDefault(); if (cap.on && !cap.token) return login('Conclua a verificação de segurança.'); const { error } = await Cloud.signIn(document.getElementById('e').value, document.getElementById('p').value, cap.token); if (error) login(error.message); };
 }
 async function startCloud() {
   if (!Cloud.available) return;
