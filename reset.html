@@ -1,0 +1,3 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preacher · Atualizar</title>
+<body style="font-family:system-ui;background:#070b1f;color:#fff;padding:32px"><h2 style="color:#ffd60a">Atualizando o Preacher...</h2><p id="m">Limpando arquivos antigos.</p>
+<script>(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k);sessionStorage.clear();document.getElementById('m').textContent='Pronto. Abrindo o app...';}catch(e){document.getElementById('m').textContent='Pronto.';}setTimeout(()=>location.replace('index.html?v='+Date.now()),900);})();</script></body></html>

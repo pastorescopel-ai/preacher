@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '2026.10.05-4';
+const APP_VERSION = '2026.10.05-5';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -117,17 +117,26 @@ function home() {
 function list() {
   const q = (list.q || '').toLowerCase();
   const shown = msgs.filter(m => (m.title + m.theme + (m.folder || '')).toLowerCase().includes(q));
-  app.innerHTML = `<div class="row"><h1>Mensagens</h1><span class="sp"></span><button class="btn" id="new">+ Nova</button></div>
-  <input id="q" placeholder="Buscar mensagem..." value="${esc(list.q || '')}" style="margin:12px 0">
+  app.innerHTML = `<div class="row"><h1>Mensagens</h1><span class="sp"></span><button class="btn ghost" id="imp0">Importar PPT/PDF</button><button class="btn" id="new">+ Nova</button></div>
+  <small class="mut">Versão ${APP_VERSION}</small><input id="q" placeholder="Buscar mensagem..." value="${esc(list.q || '')}" style="margin:12px 0">
   <div class="grid">${shown.map(m => `<div class="msg"><h3>${m.fav ? '<span class="y">★</span> ' : ''}${esc(m.title)}</h3>
    <small>${esc(m.theme)}${m.folder ? ' · ' + esc(m.folder) : ''}</small><small>${m.minutes} min · ${m.topics.length} tópicos${(m.slides || []).length ? ' · ' + m.slides.length + ' slides' : ''}</small>
-   <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-s="${m.id}">Slides</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
+   <div class="row"><button class="btn sm" data-p="${m.id}">▶ Pregar</button><button class="btn ghost sm" data-e="${m.id}">Editar</button><button class="btn ghost sm" data-s="${m.id}">Slides</button><button class="btn ghost sm" data-f="${m.id}">${m.fav ? '★' : '☆'}</button><button class="btn ghost sm" data-x="${m.id}" aria-label="Excluir">🗑</button></div></div>`).join('') || '<p class="mut">Nenhuma mensagem.</p>'}</div>`;
   $('#q').oninput = e => { list.q = e.target.value; const p = e.target.selectionStart; list(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
+  $('#imp0').onclick = importNew;
+  app.querySelectorAll('[data-x]').forEach(b => b.onclick = () => removeMsg(find(b.dataset.x), true));
   $('#new').onclick = () => { const m = { id: uid(), title: 'Nova mensagem', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [], slides: [], deck: { transition: 'fade', dur: 600 } }; msgs.unshift(m); save(m); go('edit', m.id); };
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => preach(b.dataset.p));
   app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { edit.tab = 'esb'; go('edit', b.dataset.e); });
   app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { edit.tab = 'sld'; go('edit', b.dataset.s); });
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const m = find(b.dataset.f); m.fav = !m.fav; save(m); list(); });
+}
+async function removeMsg(m, stay) {
+  if (!m) return;
+  if (!(await modal({ title: 'Excluir palestra?', html: `"${esc(m.title)}" e seus slides serão apagados de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true }))) return;
+  msgs = msgs.filter(x => x !== m); save();
+  if (Cloud.on) { Deck.removeFiles(m); Cloud.remove(m.id).catch(e => toast('Erro ao excluir na nuvem: ' + e.message)); }
+  toast('Palestra excluída.', 'ok'); go('msgs');
 }
 function edit(id, tab) {
   const m = find(id); if (!m) return go('msgs');
@@ -149,7 +158,7 @@ function edit(id, tab) {
   $('#tlb').onclick = connectModal;
   $('#ok').onclick = () => { commit(); go('msgs'); };
   $('#pr').onclick = () => { commit(); preach(m.id); };
-  $('#del').onclick = async () => { if (await modal({ title: 'Excluir mensagem?', html: `"${esc(m.title)}" será apagada de todos os seus aparelhos.`, ok: 'Excluir', cancel: 'Cancelar', danger: true })) { msgs = msgs.filter(x => x !== m); save(); if (Cloud.on) { Deck.removeFiles(m); Cloud.remove(m.id).catch(e => toast(e.message)); } go('msgs'); } };
+  $('#del').onclick = () => removeMsg(m);
   if (tab === 'sld') deckPanel(m, $('#deckhost'), commit, () => edit(id, 'sld'));
 }
 function projScreen() {
@@ -188,6 +197,7 @@ async function conta(msg, mode = 'in') {
     $('#out').onclick = async () => { await Cloud.signOut(); conta(); }; return;
   }
   const up = mode === 'up';
+  setTimeout(() => { const f = $('#fm'); if (f) f.insertAdjacentHTML('afterend', `<p class="mut" style="font-size:12px;margin-top:18px">Versão ${APP_VERSION}</p>`); }, 0);
   app.innerHTML = `<h1>Conta</h1><div class="tabs"><button data-m="in" class="${up ? '' : 'on'}">Entrar</button><button data-m="up" class="${up ? 'on' : ''}">Criar conta</button></div>
   <p class="mut" id="msg">${esc(msg || (up ? 'Seus dados ficam protegidos e só você acessa suas mensagens.' : 'Entre para guardar tudo na nuvem e usar o telão em outro aparelho.'))}</p>
   <form id="fm" autocomplete="on"><div class="fld ${up ? '' : 'closed'}" style="max-height:${up ? 520 : 0}px"><label>Nome completo</label><input id="nm" autocomplete="name">
@@ -298,4 +308,7 @@ addEventListener('keydown', e => { if ($('#preach').classList.contains('hide')) 
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'Escape') leave(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+fetch('version.json', { cache: 'no-store' }).then(r => r.json()).then(async j => {
+  if (j.v !== APP_VERSION && !sessionStorage.getItem('healed')) { sessionStorage.setItem('healed', '1'); try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch {} location.reload(); }
+}).catch(() => {});
 document.body.classList.add('locked'); Cloud.init().then(async u => { if (u) { Screen.connect(); await syncFromCloud(); } go('home'); });

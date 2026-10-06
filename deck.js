@@ -65,6 +65,19 @@ const Deck = {
     const o = {}; data.forEach(d => { if (d.signedUrl) o[d.path] = d.signedUrl; }); return o;
   },
   async prepare(m) { try { return await this.urls((m.slides || []).map(s => s.path)); } catch { return {}; } },
+  async runImport(m, fp, fx, pr) {
+    let info = null, blobs = null;
+    if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
+    if (fp) { blobs = await Deck.pdfPages(fp, (i, n) => pr.textContent = `Convertendo página ${i} de ${n}...`); }
+    if (info && blobs && info.length !== blobs.length) toast(`Atenção: o .pptx tem ${info.length} slides e o PDF ${blobs.length} páginas.`);
+    if (blobs) { await Deck.removeFiles(m); m.slides = await Deck.upload(m, blobs, (i, n) => pr.textContent = `Enviando ${i} de ${n}...`); }
+    const n = Math.max(info ? info.length : 0, blobs ? blobs.length : 0);
+    m.topics = Array.from({ length: n }, (_, i) => {
+      const x = info && info[i], paragraphs = x ? (x.notes.length ? x.notes : x.body) : [];
+      return { title: (x && x.title) || `Slide ${i + 1}`, sub: '', verse: null, img: blobs ? i + 1 : 0, blocks: paragraphs.map(t => ({ type: x.notes.length ? 'p' : 'li', text: t })) };
+    });
+    return info;
+  },
   async removeFiles(m) { const p = (m.slides || []).map(s => s.path); if (p.length && Cloud.client) await Cloud.client.storage.from('slides').remove(p).catch(() => {}); }
 };
 
@@ -99,17 +112,33 @@ async function deckPanel(m, host, commit, reload) {
     btn.disabled = true;
     try {
       commit();
-      let info = null, blobs = null;
-      if (fx) { pr.textContent = 'Lendo o PowerPoint...'; info = await Deck.pptxInfo(fx); }
-      if (fp) { blobs = await Deck.pdfPages(fp, (i, n) => pr.textContent = `Convertendo página ${i} de ${n}...`); }
-      if (info && blobs && info.length !== blobs.length) toast(`Atenção: o .pptx tem ${info.length} slides e o PDF ${blobs.length} páginas.`);
-      if (blobs) { await Deck.removeFiles(m); m.slides = await Deck.upload(m, blobs, (i, n) => pr.textContent = `Enviando ${i} de ${n}...`); }
-      const n = Math.max(info ? info.length : 0, blobs ? blobs.length : 0);
-      m.topics = Array.from({ length: n }, (_, i) => {
-        const x = info && info[i], paragraphs = x ? (x.notes.length ? x.notes : x.body) : [];
-        return { title: (x && x.title) || `Slide ${i + 1}`, sub: '', verse: null, img: blobs ? i + 1 : 0, blocks: paragraphs.map(t => ({ type: x.notes.length ? 'p' : 'li', text: t })) };
-      });
+      await Deck.runImport(m, fp, fx, pr);
       toast('Slides importados.', 'ok'); finish();
     } catch (e) { toast('Erro na importação: ' + (e.message || e)); btn.disabled = false; pr.textContent = ''; }
+  };
+}
+
+/* importar direto da lista de mensagens: cria a palestra a partir do PDF/pptx */
+function importNew() {
+  const b = document.createElement('div'); b.className = 'mback';
+  b.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>Importar do PowerPoint</h3>
+   <p class="mut" style="margin:0 0 6px">Crie uma palestra nova a partir dos slides. No PowerPoint: <i>Arquivo, Exportar, PDF</i>.</p>
+   <label>Título (opcional)</label><input id="nt" placeholder="usa o título do primeiro slide">
+   <label>1. Arquivo PDF (visual dos slides)</label><input id="np" type="file" accept="application/pdf">
+   <label>2. Arquivo PowerPoint .pptx (texto e notas)</label><input id="nx" type="file" accept=".pptx">
+   <p class="mut" id="npr" style="min-height:20px;margin:10px 0 0"></p>
+   <div class="row"><button class="btn ghost" id="nc">Cancelar</button><button class="btn" id="ni">Importar</button></div></div>`;
+  const close = () => { b.classList.add('out'); setTimeout(() => b.remove(), 260); };
+  document.body.appendChild(b); b.querySelector('#nc').onclick = close;
+  b.querySelector('#ni').onclick = async () => {
+    const fp = b.querySelector('#np').files[0], fx = b.querySelector('#nx').files[0], pr = b.querySelector('#npr'), btn = b.querySelector('#ni');
+    if (!fp && !fx) { pr.textContent = 'Escolha o PDF e/ou o .pptx.'; return; }
+    btn.disabled = true; b.querySelector('#nc').disabled = true;
+    const m = { id: uid(), title: b.querySelector('#nt').value.trim() || 'Nova palestra', theme: '', minutes: 30, folder: '', fav: false, baseRef: '', baseText: '', topics: [], slides: [], deck: { transition: 'fade', dur: 600 } };
+    try {
+      const info = await Deck.runImport(m, fp, fx, pr);
+      if (!b.querySelector('#nt').value.trim()) m.title = (info && info[0] && info[0].title) || (fx || fp).name.replace(/\.[^.]+$/, '');
+      msgs.unshift(m); save(m); close(); toast('Palestra criada com os slides.', 'ok'); edit.tab = 'sld'; go('edit', m.id);
+    } catch (e) { pr.textContent = 'Erro: ' + (e.message || e); btn.disabled = false; b.querySelector('#nc').disabled = false; }
   };
 }
