@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '2026.10.05-8';
+const APP_VERSION = '2026.10.06-1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -281,6 +281,7 @@ function stageHtml() {
    <div class="film">${P.m.topics.map((x, k) => `<button data-k="${k}" class="${k === P.i ? 'cur' : ''}">${thumbOf(x)}<b>${k + 1}</b></button>`).join('')}</div>`;
 }
 function drawPreach(dir) {
+  const prevFilm = $('#preach .film'), keepScroll = prevFilm ? prevFilm.scrollLeft : null;
   const t = topic(), v = verseOf(), n = P.m.topics.length;
   $('#preach').innerHTML = `<div class="bar"><button class="btn ghost sm" id="x">←</button><span class="sp"></span>
    <div class="clock"><small>HORA ATUAL</small><b id="now">--:--</b></div><div class="clock" id="tmr"><small>TEMPO DE MENSAGEM</small><b id="el">00:00</b></div>
@@ -294,7 +295,18 @@ function drawPreach(dir) {
   <div id="drawer" class="${P.open ? 'open' : ''}"><small>VERSÍCULO${topic().verse ? '' : ' BASE'} · ${esc(v.ref)}</small><p>${esc(v.text)}</p></div>` : ''}`;
   $('#x').onclick = leave;
   $('#preach').querySelectorAll('.film button').forEach(b => b.onclick = () => { const k = +b.dataset.k; if (k === P.i) return; const d = k > P.i ? 'next' : 'prev'; P.i = k; drawPreach(d); sendSlide(); });
-  $('#preach .film .cur')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const film = $('#preach .film');
+  if (film) {
+    const cur = film.querySelector('.cur'), goal = cur ? cur.offsetLeft - (film.clientWidth - cur.offsetWidth) / 2 : 0;
+    film.style.scrollBehavior = 'auto';
+    if (keepScroll == null) film.scrollLeft = Math.max(0, goal);          // primeira vez: já abre no slide atual
+    else {
+      film.scrollLeft = keepScroll;                                        // mantém onde estava (sem voltar ao início)
+      if (cur && (cur.offsetLeft < keepScroll + 8 || cur.offsetLeft + cur.offsetWidth > keepScroll + film.clientWidth - 8)) {
+        film.style.scrollBehavior = 'smooth'; film.scrollTo({ left: Math.max(0, goal) });  // só o trecho necessário, a partir de onde estava
+      }
+    }
+  }
   $('#tl').onclick = connectModal;
   $('#bk').onclick = () => { if (P.black) sendSlide(); else { project({ type: 'black', tr: 'fade', dur: 400 }); P.black = true; } drawPreach(); };
   $('#pp').onclick = toggle;
