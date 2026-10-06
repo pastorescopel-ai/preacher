@@ -56,7 +56,7 @@ Citação: Não é difícil sacrificar grandes coisas a Deus; mas sacrificar peq
 slide: Conhecê-lo de verdade
 - Poder da ressurreição e comunhão nos sofrimentos.`)
 }];
-let msgs = LS.get('preacher_msgs', null) || (LS.set('preacher_msgs', SEED), SEED);
+let msgs = [];
 const save = m => { LS.set('preacher_msgs', msgs); if (m && Cloud.on) Cloud.upsert(m).catch(e => toast('Erro ao salvar na nuvem: ' + e.message)); };
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 320); }, 3800); }
 function modal({ title, html = '', ok = 'OK', cancel = null, danger = false }) {
@@ -73,9 +73,12 @@ function syncFromCloud() { return syncing || (syncing = doSync().finally(() => {
 async function doSync() {
   try {
     let remote = await Cloud.list();
-    if (!remote.length) { msgs = msgs.map(m => isUuid(m.id) ? m : { ...m, id: uid() }); await Cloud.upsertMany(msgs); remote = msgs; }
+    const flag = 'preacher_seeded_' + Cloud.user.id;
+    if (!remote.length && !LS.get(flag, false)) {
+      const first = SEED.map(m => ({ ...m, id: uid() })); await Cloud.upsertMany(first); LS.set(flag, true); remote = first;
+    }
     msgs = remote; LS.set('preacher_msgs', msgs);
-  } catch (e) { toast('Nuvem indisponível: ' + e.message); }
+  } catch (e) { msgs = LS.get('preacher_msgs', []); toast('Nuvem indisponível: ' + e.message); }
 }
 const find = id => msgs.find(m => m.id === id);
 
@@ -86,7 +89,8 @@ function project(payload) { LS.set('preacher_proj', payload); bc && bc.postMessa
 /* ---------- telas ---------- */
 let view = 'home';
 const app = $('#app');
-function go(v, arg) { view = v; render(arg); app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v)); scrollTo(0, 0); }
+app.innerHTML = '<p class="mut">Carregando...</p>';
+function go(v, arg) { if (!Cloud.on) { v = 'conta'; arg = undefined; } document.body.classList.toggle('locked', !Cloud.on); view = v; render(arg); app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v)); scrollTo(0, 0); }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.go));
 
 function render(arg) {
@@ -189,7 +193,11 @@ async function conta(msg, mode = 'in') {
     if (!r.session) { await modal({ title: 'Confirme seu e-mail', html: 'Enviamos um link de confirmação. Depois de confirmar, volte e toque em Entrar.' }); conta('', 'in'); }
   };
 }
-Cloud.onauth = async u => { if (u) await syncFromCloud(); go(view === 'conta' || u ? (view === 'conta' ? 'home' : view) : view); };
+Cloud.onauth = async u => {
+  if (u) { await syncFromCloud(); go(view === 'conta' ? 'home' : view); return; }
+  msgs = []; try { localStorage.removeItem('preacher_msgs'); localStorage.removeItem('preacher_proj'); } catch {}
+  const pv = $('#preach'); pv.classList.add('hide'); document.body.style.overflow = ''; clearInterval(P.tick); go('conta');
+};
 
 /* ---------- modo pregação ---------- */
 const P = { m: null, i: 0, run: false, acc: 0, t0: 0, verse: false, open: false, tick: null, wake: null };
@@ -253,4 +261,4 @@ addEventListener('keydown', e => { if ($('#preach').classList.contains('hide')) 
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'Escape') leave(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-Cloud.init().then(async u => { if (u) await syncFromCloud(); go('home'); });
+document.body.classList.add('locked'); Cloud.init().then(async u => { if (u) await syncFromCloud(); go('home'); });

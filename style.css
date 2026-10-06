@@ -105,3 +105,5 @@ nav button.on{transform:translateY(-2px)}
 .tabs button{flex:1;background:none;color:var(--mut);padding:10px;border-radius:10px;font-weight:700}
 .tabs button.on{background:var(--y);color:#111}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+
+body.locked nav{display:none}body.locked{padding-bottom:20px}

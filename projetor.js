@@ -1,13 +1,13 @@
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const el = document.getElementById('s');
 function draw(m) {
+  if (!window.__authed) return;
   if (!m || m.type === 'black') { el.className = 'black'; el.innerHTML = ''; return; }
   el.className = '';
   if (m.type === 'verse') el.innerHTML = `<div class="ref">${esc(m.ref)}</div><div class="v">${esc(m.text)}</div>`;
   else el.innerHTML = `<div class="k">${esc(m.kicker)}</div><h1 class="t">${esc(m.title)}</h1>${m.sub ? `<div class="st">${esc(m.sub)}</div>` : ''}`;
 }
 const KEY = 'preacher_proj';
-try { draw(JSON.parse(localStorage.getItem(KEY))); } catch {}
 if ('BroadcastChannel' in window) new BroadcastChannel('preacher').onmessage = e => draw(e.data);
 addEventListener('storage', e => { if (e.key === KEY) try { draw(JSON.parse(e.newValue)); } catch {} });
 const fs = document.getElementById('fs');
@@ -25,9 +25,9 @@ function login(msg) {
 }
 async function startCloud() {
   if (!Cloud.available) return;
-  Cloud.onauth = u => { if (u) { lg.style.display = 'none'; connect(); } };
+  Cloud.onauth = u => { if (u) { lg.style.display = 'none'; connect(); } else { window.__authed = false; el.className = 'black'; el.innerHTML = ''; login(); } };
   if (await Cloud.init()) connect(); else login();
 }
 let ch;
-async function connect() { lg.style.display = 'none'; const s = await Cloud.getLive(); if (s) draw(s); ch && ch.unsubscribe?.(); ch = Cloud.watch(draw); }
+async function connect() { lg.style.display = 'none'; window.__authed = true; const s = await Cloud.getLive(); if (s) draw(s); ch && ch.unsubscribe?.(); ch = Cloud.watch(draw); }
 startCloud();
